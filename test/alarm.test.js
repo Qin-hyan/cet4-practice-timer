@@ -45,7 +45,14 @@ let app = null;
     true,
   );
   const oscillators = await page.evaluate(() => window.__oscillatorCount);
-  assert.ok(oscillators >= 6, `expected alarm oscillators, got ${oscillators}`);
+  assert.ok(oscillators >= 1, `expected a deadline chime, got ${oscillators}`);
+  await page.waitForTimeout(4200);
+  const afterShake = await page.evaluate(() => window.__oscillatorCount);
+  assert.equal(
+    afterShake,
+    oscillators,
+    'deadline chime must not repeat while the window keeps shaking',
+  );
   assert.deepEqual(pageErrors, []);
 
   await page.locator('#toggleBtn').click();

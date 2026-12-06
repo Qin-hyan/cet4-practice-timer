@@ -361,66 +361,35 @@ function ensureAudioContext() {
   return audioContext;
 }
 
-function playAlarm() {
+function playChime(frequency, duration = 0.3, volume = 0.15) {
   if (!settings.soundEnabled) return;
 
   const context = ensureAudioContext();
   if (!context) return;
 
-  const start = context.currentTime + 0.03;
-  const notes = [
-    [880.0, 0.0],
-    [1108.73, 0.24],
-    [1318.51, 0.48],
-    [880.0, 0.9],
-    [1108.73, 1.14],
-    [1318.51, 1.38],
-  ];
+  const start = context.currentTime + 0.02;
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
 
-  notes.forEach(([frequency, offset]) => {
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    const noteStart = start + offset;
+  oscillator.type = 'sine';
+  oscillator.frequency.setValueAtTime(frequency, start);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(frequency, noteStart);
-    gain.gain.setValueAtTime(0.0001, noteStart);
-    gain.gain.exponentialRampToValueAtTime(0.13, noteStart + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.33);
+  oscillator.connect(gain);
+  gain.connect(context.destination);
+  oscillator.start(start);
+  oscillator.stop(start + duration + 0.02);
+}
 
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    oscillator.start(noteStart);
-    oscillator.stop(noteStart + 0.35);
-  });
+function playAlarm() {
+  // 到点只响一下，不在抖动期间重复响铃。
+  playChime(1046.5, 0.3, 0.16);
 }
 
 function playWarning() {
-  if (!settings.soundEnabled) return;
-
-  const context = ensureAudioContext();
-  if (!context) return;
-
-  const start = context.currentTime + 0.03;
-  [
-    [659.25, 0.0],
-    [880.0, 0.22],
-    [659.25, 0.5],
-    [880.0, 0.72],
-  ].forEach(([frequency, offset]) => {
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    const noteStart = start + offset;
-    oscillator.type = 'triangle';
-    oscillator.frequency.setValueAtTime(frequency, noteStart);
-    gain.gain.setValueAtTime(0.0001, noteStart);
-    gain.gain.exponentialRampToValueAtTime(0.1, noteStart + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.24);
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    oscillator.start(noteStart);
-    oscillator.stop(noteStart + 0.26);
-  });
+  playChime(659.25, 0.32, 0.12);
 }
 
 function safeStartShake(durationMs = 0) {
