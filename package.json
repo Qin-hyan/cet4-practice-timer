@@ -1,8 +1,8 @@
 {
   "name": "cet4-reading-timer",
   "productName": "四级阅读计时器",
-  "version": "1.1.0",
-  "description": "CET-4 exam mode and practice timer with per-module count-up, drag ordering and reminder effects.",
+  "version": "1.2.0",
+  "description": "CET-4 exam mode, practice timer and reading intensive mode with reminder effects.",
   "main": "main.js",
   "author": "",
   "license": "MIT",
