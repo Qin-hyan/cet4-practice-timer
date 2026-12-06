@@ -444,6 +444,11 @@ async function run() {
     false,
   );
   assert.equal(await page.locator('#readingWarningConfirm').textContent(), '是，保存');
+  assert.equal(
+    await page.locator('#readingWarningText .danger-num').first().evaluate((node) => getComputedStyle(node).color),
+    'rgb(178, 58, 46)',
+    'overrun numbers should be red',
+  );
   await screenshot(page, '10-overrun-modal.png');
 
   await page.locator('#readingWarningCancel').click();

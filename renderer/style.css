@@ -1336,6 +1336,11 @@ button:active {
   color: var(--ink);
 }
 
+.midpoint-card p b.danger-num,
+.modal-card p b.danger-num {
+  color: var(--danger);
+}
+
 .midpoint-card .setting-inline {
   margin-top: 10px;
 }
