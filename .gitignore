@@ -2,4 +2,12 @@ node_modules/
 release/
 .*-data/
 test/screenshots/
+test/uicheck/
 *.log
+.env
+.env.*
+*.local
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
