@@ -1439,6 +1439,7 @@ function normalizeTaskInput(id) {
   const input = taskInputs.get(id);
   if (input) input.value = String(value);
   syncStepperState();
+  updatePracticeTotalNote();
 }
 
 function stepTask(id, delta) {
@@ -1454,6 +1455,7 @@ function stepTask(id, delta) {
   const input = taskInputs.get(id);
   if (input) input.value = String(next);
   syncStepperState();
+  updatePracticeTotalNote();
 }
 
 function syncStepperState() {
