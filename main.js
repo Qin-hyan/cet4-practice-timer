@@ -17,11 +17,22 @@ const TASK_IDS = Object.freeze([
   'translation',
 ]);
 const TASK_DEFAULT_MINUTES = Object.freeze([30, 25, 5, 40, 30]);
+const READING_DEFAULT_MINUTES = Object.freeze({
+  combined: 20,
+  single1: 10,
+  single2: 10,
+  long: 15,
+  vocab: 5,
+});
 const DEFAULT_SETTINGS = Object.freeze({
   mode: 'practice',
   taskMinutes: [...TASK_DEFAULT_MINUTES],
   practiceOrder: [...TASK_IDS],
   practiceTotalEnabled: true,
+  readingMinutes: { ...READING_DEFAULT_MINUTES },
+  readingSplit: false,
+  readingMidpointEnabled: true,
+  readingOverWarningSuppressed: false,
   alwaysOnTop: true,
   soundEnabled: true,
   shakeEnabled: true,
@@ -95,6 +106,22 @@ function sanitizePracticeOrder(input) {
   return order;
 }
 
+function sanitizeReadingMinutes(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  return {
+    combined: clampInt(
+      source.combined,
+      1,
+      180,
+      READING_DEFAULT_MINUTES.combined,
+    ),
+    single1: clampInt(source.single1, 1, 180, READING_DEFAULT_MINUTES.single1),
+    single2: clampInt(source.single2, 1, 180, READING_DEFAULT_MINUTES.single2),
+    long: clampInt(source.long, 1, 180, READING_DEFAULT_MINUTES.long),
+    vocab: clampInt(source.vocab, 1, 180, READING_DEFAULT_MINUTES.vocab),
+  };
+}
+
 function isValidPracticeOrder(input) {
   return (
     Array.isArray(input) &&
@@ -106,8 +133,10 @@ function isValidPracticeOrder(input) {
 
 function sanitizeSettings(input = {}) {
   const orderValid = isValidPracticeOrder(input.practiceOrder);
+  const mode =
+    input.mode === 'exam' || input.mode === 'reading' ? input.mode : 'practice';
   return {
-    mode: input.mode === 'exam' ? 'exam' : 'practice',
+    mode,
     taskMinutes: orderValid
       ? sanitizeTaskMinutes(input.taskMinutes)
       : [...TASK_DEFAULT_MINUTES],
@@ -116,6 +145,19 @@ function sanitizeSettings(input = {}) {
       typeof input.practiceTotalEnabled === 'boolean'
         ? input.practiceTotalEnabled
         : DEFAULT_SETTINGS.practiceTotalEnabled,
+    readingMinutes: sanitizeReadingMinutes(input.readingMinutes),
+    readingSplit:
+      typeof input.readingSplit === 'boolean'
+        ? input.readingSplit
+        : DEFAULT_SETTINGS.readingSplit,
+    readingMidpointEnabled:
+      typeof input.readingMidpointEnabled === 'boolean'
+        ? input.readingMidpointEnabled
+        : DEFAULT_SETTINGS.readingMidpointEnabled,
+    readingOverWarningSuppressed:
+      typeof input.readingOverWarningSuppressed === 'boolean'
+        ? input.readingOverWarningSuppressed
+        : DEFAULT_SETTINGS.readingOverWarningSuppressed,
     alwaysOnTop:
       typeof input.alwaysOnTop === 'boolean'
         ? input.alwaysOnTop

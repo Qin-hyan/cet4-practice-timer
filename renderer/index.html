@@ -68,6 +68,7 @@
       <div class="mode-tabs" role="tablist" aria-label="计时模式">
         <button class="mode-tab" id="modeExam" data-mode="exam" type="button" role="tab" aria-selected="false">考试模式</button>
         <button class="mode-tab" id="modePractice" data-mode="practice" type="button" role="tab" aria-selected="true">练习模式</button>
+        <button class="mode-tab" id="modeReading" data-mode="reading" type="button" role="tab" aria-selected="false">阅读精练</button>
       </div>
       <button class="mini-toggle" id="totalSwitch" type="button" role="switch" aria-checked="true" title="练习模式总计时">
         <span class="mini-dot"></span>
@@ -130,16 +131,39 @@
       <div class="settings-header">
         <div>
           <h2 id="settingsTitle">设置</h2>
-          <p>练习模块时长（分钟）· 改动会重置本轮</p>
+          <p>练习与阅读精练时长 · 改动会重置对应模式</p>
         </div>
         <button class="icon-btn" id="settingsCloseBtn" type="button" aria-label="关闭设置" title="关闭设置">
           <svg class="icon"><use href="#i-close"></use></svg>
         </button>
       </div>
 
-      <div class="task-settings" id="taskSettings" aria-label="各模块分钟数"></div>
+      <div class="settings-tabs" role="tablist" aria-label="设置分类">
+        <button class="settings-tab" id="settingsTabPractice" type="button" role="tab" aria-selected="true">练习模式</button>
+        <button class="settings-tab" id="settingsTabReading" type="button" role="tab" aria-selected="false">阅读精练</button>
+      </div>
 
-      <p class="setting-note">练习模式总剩余固定为四级考试总时长 130:00，可在主界面关闭。</p>
+      <div class="settings-section" id="practiceSettings">
+        <div class="task-settings" id="taskSettings" aria-label="练习各模块分钟数"></div>
+        <p class="setting-note" id="practiceTotalNote">总剩余 = 下面所有计时项之和，可在主界面关闭。</p>
+      </div>
+
+      <div class="settings-section hidden" id="readingSettings">
+        <div class="setting-segment">
+          <span>仔细阅读计时</span>
+          <div class="segmented" role="group" aria-label="仔细阅读计时方式">
+            <button class="segment-btn active" id="readModeCombined" type="button">两篇合并</button>
+            <button class="segment-btn" id="readModeSplit" type="button">分单篇</button>
+          </div>
+        </div>
+        <div class="task-settings" id="readingTaskSettings" aria-label="阅读精练各项分钟数"></div>
+        <div class="setting-inline" id="midpointSettingRow">
+          <span id="midpointSettingLabel">10:00 换篇提醒</span>
+          <button class="switch" id="midpointSwitch" type="button" role="switch" aria-checked="true" aria-label="仔细阅读换篇提醒"></button>
+        </div>
+        <button class="link-btn hidden" id="restoreReadingWarning" type="button">恢复超时长弹窗提醒</button>
+        <p class="reading-summary" id="readingSummary"></p>
+      </div>
 
       <div class="switch-grid">
         <div class="switch-row">
@@ -162,6 +186,40 @@
 
       <button class="save-btn" id="saveSettingsBtn" type="button">保存设置</button>
     </section>
+
+    <div class="midpoint" id="midpointNotice" aria-hidden="true">
+      <div class="midpoint-card" role="dialog" aria-modal="true" aria-labelledby="midpointTitle">
+        <div class="midpoint-head">
+          <span class="midpoint-badge">换篇提醒</span>
+          <button class="icon-btn" id="midpointClose" type="button" aria-label="关闭换篇提醒" title="关闭">
+            <svg class="icon"><use href="#i-close"></use></svg>
+          </button>
+        </div>
+        <h3 id="midpointTitle">该做下一篇了</h3>
+        <p id="midpointText"></p>
+        <div class="setting-inline">
+          <span>关掉此提醒（到点再提醒）</span>
+          <button class="switch" id="midpointSwitchQuick" type="button" role="switch" aria-checked="true" aria-label="关闭换篇提醒"></button>
+        </div>
+        <button class="link-btn" id="midpointSettings" type="button">去设置改成单篇时长 →</button>
+        <button class="midpoint-ok" id="midpointOk" type="button">继续计时</button>
+      </div>
+    </div>
+
+    <div class="modal" id="readingWarningModal" aria-hidden="true">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="readingWarningTitle">
+        <h3 id="readingWarningTitle">阅读时长超出 40 分钟</h3>
+        <p id="readingWarningText"></p>
+        <label class="modal-check" id="readingWarningCheckRow">
+          <input type="checkbox" id="readingWarningCheck">
+          <span>保持此设置，不再提醒</span>
+        </label>
+        <div class="modal-actions">
+          <button class="modal-btn ghost" id="readingWarningCancel" type="button">返回修改</button>
+          <button class="modal-btn primary" id="readingWarningConfirm" type="button">是，保存</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="app.js"></script>

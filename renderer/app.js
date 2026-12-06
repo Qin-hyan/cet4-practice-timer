@@ -86,6 +86,16 @@ const EXAM_PHASES = Object.freeze([
 ]);
 
 const EXAM_TOTAL_MINUTES = 130;
+const READING_DEFAULT_MINUTES = Object.freeze({
+  combined: 20,
+  single1: 10,
+  single2: 10,
+  long: 15,
+  vocab: 5,
+});
+const READING_BUDGET_MINUTES = 40;
+const TRANSLATION_TOTAL_MINUTES = 30;
+const TRANSLATION_MIN_MINUTES = 15;
 const WARN_AT_MS = 30 * 60 * 1000;
 const RED_START = 0.7;
 const LIMITS = Object.freeze({ taskMin: 1, taskMax: 180 });
@@ -96,6 +106,10 @@ const DEFAULT_SETTINGS = Object.freeze({
   taskMinutes: [...TASK_DEFAULT_MINUTES],
   practiceOrder: [...TASK_IDS],
   practiceTotalEnabled: true,
+  readingMinutes: { ...READING_DEFAULT_MINUTES },
+  readingSplit: false,
+  readingMidpointEnabled: true,
+  readingOverWarningSuppressed: false,
   alwaysOnTop: true,
   soundEnabled: true,
   shakeEnabled: true,
@@ -145,6 +159,7 @@ const els = {
   warningBanner: document.getElementById('warningBanner'),
   modeExam: document.getElementById('modeExam'),
   modePractice: document.getElementById('modePractice'),
+  modeReading: document.getElementById('modeReading'),
   totalSwitch: document.getElementById('totalSwitch'),
   moduleBar: document.getElementById('moduleBar'),
   moduleHint: document.getElementById('moduleHint'),
@@ -159,7 +174,33 @@ const els = {
   toast: document.getElementById('toast'),
   settingsPanel: document.getElementById('settingsPanel'),
   settingsCloseBtn: document.getElementById('settingsCloseBtn'),
+  settingsTabPractice: document.getElementById('settingsTabPractice'),
+  settingsTabReading: document.getElementById('settingsTabReading'),
+  practiceSettings: document.getElementById('practiceSettings'),
+  readingSettings: document.getElementById('readingSettings'),
+  practiceTotalNote: document.getElementById('practiceTotalNote'),
   taskSettings: document.getElementById('taskSettings'),
+  readingTaskSettings: document.getElementById('readingTaskSettings'),
+  readingSummary: document.getElementById('readingSummary'),
+  readModeCombined: document.getElementById('readModeCombined'),
+  readModeSplit: document.getElementById('readModeSplit'),
+  midpointSettingRow: document.getElementById('midpointSettingRow'),
+  midpointSettingLabel: document.getElementById('midpointSettingLabel'),
+  midpointSwitch: document.getElementById('midpointSwitch'),
+  restoreReadingWarning: document.getElementById('restoreReadingWarning'),
+  midpointNotice: document.getElementById('midpointNotice'),
+  midpointClose: document.getElementById('midpointClose'),
+  midpointText: document.getElementById('midpointText'),
+  midpointSwitchQuick: document.getElementById('midpointSwitchQuick'),
+  midpointSettings: document.getElementById('midpointSettings'),
+  midpointOk: document.getElementById('midpointOk'),
+  readingWarningModal: document.getElementById('readingWarningModal'),
+  readingWarningTitle: document.getElementById('readingWarningTitle'),
+  readingWarningText: document.getElementById('readingWarningText'),
+  readingWarningCheckRow: document.getElementById('readingWarningCheckRow'),
+  readingWarningCheck: document.getElementById('readingWarningCheck'),
+  readingWarningCancel: document.getElementById('readingWarningCancel'),
+  readingWarningConfirm: document.getElementById('readingWarningConfirm'),
   topSwitch: document.getElementById('topSwitch'),
   soundSwitch: document.getElementById('soundSwitch'),
   shakeSwitch: document.getElementById('shakeSwitch'),
@@ -172,7 +213,12 @@ let draftSettings = cloneSettings(DEFAULT_SETTINGS);
 let session = null;
 let chipEls = new Map();
 let taskInputs = new Map();
+let readingInputs = new Map();
 let stepButtons = [];
+let readingStepButtons = [];
+let settingsSection = 'practice';
+let pendingReadingSettings = null;
+let pendingReadingForced = false;
 let settingsOpen = false;
 let resumeAfterSettings = false;
 let toastTimer = null;
@@ -186,6 +232,7 @@ function cloneSettings(source) {
     ...source,
     taskMinutes: [...source.taskMinutes],
     practiceOrder: [...source.practiceOrder],
+    readingMinutes: { ...source.readingMinutes },
   };
 }
 
@@ -232,10 +279,47 @@ function isValidPracticeOrder(raw) {
   );
 }
 
+function sanitizeReadingMinutes(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  return {
+    combined: clampInt(
+      source.combined,
+      LIMITS.taskMin,
+      LIMITS.taskMax,
+      READING_DEFAULT_MINUTES.combined,
+    ),
+    single1: clampInt(
+      source.single1,
+      LIMITS.taskMin,
+      LIMITS.taskMax,
+      READING_DEFAULT_MINUTES.single1,
+    ),
+    single2: clampInt(
+      source.single2,
+      LIMITS.taskMin,
+      LIMITS.taskMax,
+      READING_DEFAULT_MINUTES.single2,
+    ),
+    long: clampInt(
+      source.long,
+      LIMITS.taskMin,
+      LIMITS.taskMax,
+      READING_DEFAULT_MINUTES.long,
+    ),
+    vocab: clampInt(
+      source.vocab,
+      LIMITS.taskMin,
+      LIMITS.taskMax,
+      READING_DEFAULT_MINUTES.vocab,
+    ),
+  };
+}
+
 function sanitizeSettings(raw = {}) {
   const orderValid = isValidPracticeOrder(raw.practiceOrder);
   return {
-    mode: raw.mode === 'exam' ? 'exam' : 'practice',
+    mode:
+      raw.mode === 'exam' || raw.mode === 'reading' ? raw.mode : 'practice',
     taskMinutes: orderValid
       ? sanitizeTaskMinutes(raw.taskMinutes)
       : [...TASK_DEFAULT_MINUTES],
@@ -244,6 +328,19 @@ function sanitizeSettings(raw = {}) {
       typeof raw.practiceTotalEnabled === 'boolean'
         ? raw.practiceTotalEnabled
         : DEFAULT_SETTINGS.practiceTotalEnabled,
+    readingMinutes: sanitizeReadingMinutes(raw.readingMinutes),
+    readingSplit:
+      typeof raw.readingSplit === 'boolean'
+        ? raw.readingSplit
+        : DEFAULT_SETTINGS.readingSplit,
+    readingMidpointEnabled:
+      typeof raw.readingMidpointEnabled === 'boolean'
+        ? raw.readingMidpointEnabled
+        : DEFAULT_SETTINGS.readingMidpointEnabled,
+    readingOverWarningSuppressed:
+      typeof raw.readingOverWarningSuppressed === 'boolean'
+        ? raw.readingOverWarningSuppressed
+        : DEFAULT_SETTINGS.readingOverWarningSuppressed,
     alwaysOnTop:
       typeof raw.alwaysOnTop === 'boolean'
         ? raw.alwaysOnTop
@@ -263,15 +360,74 @@ function sanitizeSettings(raw = {}) {
   };
 }
 
+function createReadingModules() {
+  const minutes = settings.readingMinutes;
+  const modules = [];
+
+  if (settings.readingSplit) {
+    modules.push({
+      id: 'careful-1',
+      name: '仔细阅读 第1篇',
+      short: '仔细1',
+      hint: '第 1 篇，做完点下一项',
+      durationMs: minutes.single1 * 60 * 1000,
+      midpointMs: 0,
+    });
+    modules.push({
+      id: 'careful-2',
+      name: '仔细阅读 第2篇',
+      short: '仔细2',
+      hint: '第 2 篇，做完点下一项',
+      durationMs: minutes.single2 * 60 * 1000,
+      midpointMs: 0,
+    });
+  } else {
+    const durationMs = minutes.combined * 60 * 1000;
+    modules.push({
+      id: 'careful',
+      name: '仔细阅读（两篇）',
+      short: '仔细',
+      hint: `两篇共 ${formatElapsed(durationMs)}，中点提醒换篇`,
+      durationMs,
+      midpointMs: durationMs / 2,
+    });
+  }
+
+  modules.push({
+    id: 'long',
+    name: '长篇阅读',
+    short: '长篇',
+    hint: '先看题干，再回原文定位',
+    durationMs: minutes.long * 60 * 1000,
+    midpointMs: 0,
+  });
+  modules.push({
+    id: 'vocab',
+    name: '选词填空',
+    short: '选词',
+    hint: '先判断词性再选词',
+    durationMs: minutes.vocab * 60 * 1000,
+    midpointMs: 0,
+  });
+
+  return modules.map((module) => ({
+    ...module,
+    elapsedMs: 0,
+    alertFired: false,
+    midpointShown: false,
+  }));
+}
+
 function createSession(mode) {
   const isExam = mode === 'exam';
+  const isReading = mode === 'reading';
   const definitions = isExam ? EXAM_PHASES : PRACTICE_TASKS;
   const definitionById = new Map(definitions.map((item) => [item.id, item]));
   const minutesById = new Map();
 
   if (isExam) {
     EXAM_PHASES.forEach((phase) => minutesById.set(phase.id, phase.minutes));
-  } else {
+  } else if (!isReading) {
     PRACTICE_TASKS.forEach((task, index) =>
       minutesById.set(task.id, settings.taskMinutes[index]),
     );
@@ -279,21 +435,27 @@ function createSession(mode) {
 
   const order = isExam
     ? EXAM_PHASES.map((phase) => phase.id)
-    : settings.practiceOrder.filter((id) => definitionById.has(id));
+    : isReading
+      ? []
+      : settings.practiceOrder.filter((id) => definitionById.has(id));
 
-  const modules = order.map((id) => {
-    const definition = definitionById.get(id);
-    const minutes = minutesById.get(id) ?? definition.defaultMin ?? 1;
-    return {
-      id,
-      name: definition.name,
-      short: definition.short,
-      hint: definition.hint || '',
-      durationMs: Math.max(1, minutes) * 60 * 1000,
-      elapsedMs: 0,
-      alertFired: false,
-    };
-  });
+  const modules = isReading
+    ? createReadingModules()
+    : order.map((id) => {
+        const definition = definitionById.get(id);
+        const minutes = minutesById.get(id) ?? definition.defaultMin ?? 1;
+        return {
+          id,
+          name: definition.name,
+          short: definition.short,
+          hint: definition.hint || '',
+          durationMs: Math.max(1, minutes) * 60 * 1000,
+          midpointMs: 0,
+          elapsedMs: 0,
+          alertFired: false,
+          midpointShown: false,
+        };
+      });
 
   const totalMs = isExam
     ? EXAM_TOTAL_MINUTES * 60 * 1000
@@ -319,7 +481,10 @@ function activeModule() {
 
 function totalVisible() {
   return Boolean(
-    session && (session.mode === 'exam' || settings.practiceTotalEnabled),
+    session &&
+      (session.mode === 'exam' ||
+        session.mode === 'reading' ||
+        settings.practiceTotalEnabled),
   );
 }
 
@@ -457,6 +622,7 @@ function triggerThirtyMinuteWarning() {
 function consumeTotal(ms) {
   if (!totalVisible()) return;
   session.totalRemainingMs = Math.max(0, session.totalRemainingMs - ms);
+  if (session.mode === 'reading') return;
   if (
     session.totalMs > WARN_AT_MS &&
     !session.warned30 &&
@@ -466,7 +632,19 @@ function consumeTotal(ms) {
   }
 }
 
+function maybeShowReadingMidpoint(module) {
+  if (session.mode !== 'reading' || settings.readingSplit) return;
+  if (module.id !== 'careful' || !module.midpointMs) return;
+  if (!settings.readingMidpointEnabled || module.midpointShown) return;
+  if (module.elapsedMs < module.midpointMs) return;
+  if (module.elapsedMs >= module.durationMs) return;
+
+  module.midpointShown = true;
+  showMidpointNotice(module);
+}
+
 function advanceExam() {
+  hideMidpointNotice();
   const module = activeModule();
   const isLast = session.activeIndex >= session.modules.length - 1;
 
@@ -491,6 +669,7 @@ function advanceExam() {
 }
 
 function advanceFlow() {
+  hideMidpointNotice();
   const module = activeModule();
   const isLast = session.activeIndex >= session.modules.length - 1;
 
@@ -498,7 +677,9 @@ function advanceFlow() {
     session.running = false;
     session.finished = true;
     session.lastTick = 0;
-    showToast(`全流程完成 · 总剩余 ${formatTotal(session.totalRemainingMs)}`, 5200);
+    const doneLabel =
+      session.mode === 'reading' ? '阅读精练完成' : '全流程完成';
+    showToast(`${doneLabel} · 总剩余 ${formatTotal(session.totalRemainingMs)}`, 5200);
     if (settings.soundEnabled) playAlarm();
     if (settings.shakeEnabled) safeStartShake(15000);
     return false;
@@ -544,6 +725,7 @@ function applyDelta(delta) {
       module.elapsedMs += remaining;
       consumeTotal(remaining);
       remaining = 0;
+      maybeShowReadingMidpoint(module);
       if (module.elapsedMs >= module.durationMs) handleModuleOver(module);
       break;
     }
@@ -558,6 +740,7 @@ function applyDelta(delta) {
     module.elapsedMs += used;
     remaining -= used;
     consumeTotal(used);
+    maybeShowReadingMidpoint(module);
 
     if (module.elapsedMs >= module.durationMs) {
       if (!advanceFlow()) break;
@@ -580,17 +763,23 @@ function renderPinButton() {
 }
 
 function renderModeTabs() {
-  const isExam = session.mode === 'exam';
-  els.modeExam.classList.toggle('active', isExam);
-  els.modePractice.classList.toggle('active', !isExam);
-  els.modeExam.setAttribute('aria-selected', String(isExam));
-  els.modePractice.setAttribute('aria-selected', String(!isExam));
-  els.totalSwitch.classList.toggle('hidden', isExam);
+  const mode = session.mode;
+  const isPractice = mode === 'practice';
+  const tabs = [
+    [els.modeExam, 'exam'],
+    [els.modePractice, 'practice'],
+    [els.modeReading, 'reading'],
+  ];
+  tabs.forEach(([element, value]) => {
+    element.classList.toggle('active', mode === value);
+    element.setAttribute('aria-selected', String(mode === value));
+  });
+  els.totalSwitch.classList.toggle('hidden', !isPractice);
   els.totalSwitch.setAttribute(
     'aria-checked',
     String(settings.practiceTotalEnabled),
   );
-  els.flowBtn.classList.toggle('hidden', isExam);
+  els.flowBtn.classList.toggle('hidden', mode === 'exam');
 }
 
 function renderToggleButton(state) {
@@ -675,7 +864,11 @@ function render() {
 
   if (session.finished) {
     els.timerCaption.textContent =
-      session.mode === 'exam' ? '考试结束' : '全流程完成';
+      session.mode === 'exam'
+        ? '考试结束'
+        : session.mode === 'reading'
+          ? '阅读精练完成'
+          : '全流程完成';
   } else if (session.mode === 'exam') {
     const suffix = session.running
       ? over
@@ -721,15 +914,28 @@ function render() {
     session.totalMs > 0 ? session.totalRemainingMs / session.totalMs : 0;
   const totalWarning =
     showTotal &&
+    session.mode !== 'reading' &&
     !session.finished &&
     session.totalMs > WARN_AT_MS &&
     session.totalRemainingMs <= WARN_AT_MS;
   els.totalTime.textContent = formatTotal(session.totalRemainingMs);
   els.totalFill.style.width = `${clamp(totalRatio, 0, 1) * 100}%`;
   els.totalRow.classList.toggle('warning', totalWarning);
-  els.totalLabel.textContent = totalWarning ? '考试剩余' : '总剩余';
+  els.totalLabel.textContent =
+    session.mode === 'reading'
+      ? '阅读剩余'
+      : totalWarning
+        ? '考试剩余'
+        : '总剩余';
   els.warningBanner.classList.toggle(
     'show',
+    showTotal &&
+      session.warned30 &&
+      !session.finished &&
+      session.totalRemainingMs > 0,
+  );
+  els.app.classList.toggle(
+    'has-total-warning',
     showTotal &&
       session.warned30 &&
       !session.finished &&
@@ -739,9 +945,13 @@ function render() {
   els.moduleHint.textContent =
     session.mode === 'exam'
       ? '官方流程 · 共 130 分钟'
-      : session.running && session.flow
-        ? '全流程进行中 · 到点自动切换'
-        : '拖动排序 · 点击选择模块';
+      : session.mode === 'reading'
+        ? session.running && session.flow
+          ? '阅读精练进行中 · 到点自动切换'
+          : '按顺序计时 · 点击选择模块'
+        : session.running && session.flow
+          ? '全流程进行中 · 到点自动切换'
+          : '拖动排序 · 点击选择模块';
   els.flowBtn.disabled = session.running && session.flow;
   els.flowBtn.title =
     session.running && session.flow ? '全流程进行中' : '从第一个未完成模块自动计时';
@@ -765,7 +975,7 @@ function render() {
   els.nextBtn.disabled =
     session.finished ||
     session.activeIndex >= session.modules.length - 1 ||
-    (session.mode === 'practice' && session.running && session.flow);
+    (session.mode !== 'exam' && session.running && session.flow);
 
   let title = '四级计时器';
   if (session.running) {
@@ -784,6 +994,7 @@ function startSession() {
 
   const module = activeModule();
   if (module.elapsedMs >= module.durationMs) handleModuleOver(module);
+  maybeShowReadingMidpoint(module);
   syncShake();
   render();
 }
@@ -807,11 +1018,18 @@ function pauseSession() {
 function resetSession({ announce = true } = {}) {
   persistentShakeActive = false;
   safeStopShake();
+  hideMidpointNotice();
   session = createSession(settings.mode);
   buildModuleBar();
   render();
   if (announce) {
-    showToast(session.mode === 'exam' ? '考试流程已重置' : '练习已重置');
+    showToast(
+      session.mode === 'exam'
+        ? '考试流程已重置'
+        : session.mode === 'reading'
+          ? '阅读精练已重置'
+          : '练习已重置',
+    );
   }
 }
 
@@ -821,12 +1039,18 @@ function toggleTimer() {
   if (session.finished) {
     const mode = session.mode;
     resetSession({ announce: false });
-    if (mode === 'practice') {
-      startFlow();
-    } else {
+    if (mode === 'exam') {
       startSession();
+    } else {
+      startFlow();
     }
-    showToast(mode === 'exam' ? '重新开始考试' : '重新开始全流程');
+    showToast(
+      mode === 'exam'
+        ? '重新开始考试'
+        : mode === 'reading'
+          ? '重新开始阅读精练'
+          : '重新开始全流程',
+    );
     return;
   }
 
@@ -838,7 +1062,7 @@ function toggleTimer() {
 }
 
 function selectModule(index) {
-  if (!session || session.mode !== 'practice' || session.finished) return;
+  if (!session || session.mode === 'exam' || session.finished) return;
   if (session.running && session.flow) return;
   if (index < 0 || index >= session.modules.length) return;
   if (index === session.activeIndex) return;
@@ -894,7 +1118,7 @@ function goToNext() {
 }
 
 function startFlow() {
-  if (!session || session.mode !== 'practice' || settingsOpen) return;
+  if (!session || session.mode === 'exam' || settingsOpen) return;
 
   if (session.running && session.flow) {
     showToast('全流程进行中');
@@ -938,6 +1162,7 @@ function buildModuleBar() {
   els.moduleBar.innerHTML = '';
   chipEls = new Map();
   const isExam = session.mode === 'exam';
+  const isPractice = session.mode === 'practice';
 
   session.modules.forEach((module, index) => {
     const chip = document.createElement('div');
@@ -948,7 +1173,9 @@ function buildModuleBar() {
     chip.setAttribute('aria-pressed', String(index === session.activeIndex));
     chip.title = isExam
       ? `${module.name} · ${formatCountdown(module.durationMs)}`
-      : `${module.name} · 限时 ${formatElapsed(module.durationMs)} · 拖动排序`;
+      : isPractice
+        ? `${module.name} · 限时 ${formatElapsed(module.durationMs)} · 拖动排序`
+        : `${module.name} · 限时 ${formatElapsed(module.durationMs)} · 点击选择`;
 
     const name = document.createElement('span');
     name.className = 'chip-name';
@@ -986,7 +1213,7 @@ function buildModuleBar() {
     });
 
     chip.addEventListener('pointerdown', (event) => {
-      if (isExam || event.button !== 0) return;
+      if (!isPractice || event.button !== 0) return;
       if (session.running && session.flow) return;
       dragState = {
         id: module.id,
@@ -1135,6 +1362,11 @@ function createStepButton(id, delta) {
 }
 
 function buildSettingsForm() {
+  buildPracticeSettingsForm();
+  buildReadingSettingsForm();
+}
+
+function buildPracticeSettingsForm() {
   els.taskSettings.innerHTML = '';
   taskInputs = new Map();
   stepButtons = [];
@@ -1235,9 +1467,165 @@ function syncStepperState() {
   });
 }
 
+const READING_ROW_LABELS = Object.freeze({
+  combined: '仔细阅读（两篇总长）',
+  single1: '仔细阅读 第1篇',
+  single2: '仔细阅读 第2篇',
+  long: '长篇阅读',
+  vocab: '选词填空',
+});
+
+function createReadingStepButton(key, delta) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'step-btn';
+  button.dataset.readingKey = key;
+  button.dataset.delta = String(delta);
+  button.textContent = delta < 0 ? '−' : '+';
+  button.setAttribute(
+    'aria-label',
+    `${delta < 0 ? '减少' : '增加'}${READING_ROW_LABELS[key]}时长`,
+  );
+  button.addEventListener('click', () => stepReading(key, delta));
+  return button;
+}
+
+function addReadingRow(key) {
+  const row = document.createElement('div');
+  row.className = 'task-setting';
+
+  const label = document.createElement('label');
+  label.className = 'task-setting-name';
+  label.htmlFor = `minutes-${key}`;
+  label.textContent = READING_ROW_LABELS[key];
+
+  const stepper = document.createElement('div');
+  stepper.className = 'stepper';
+
+  const minus = createReadingStepButton(key, -1);
+  const input = document.createElement('input');
+  input.id = `minutes-${key}`;
+  input.className = 'task-input';
+  input.type = 'number';
+  input.min = String(LIMITS.taskMin);
+  input.max = String(LIMITS.taskMax);
+  input.step = '1';
+  input.inputMode = 'numeric';
+  input.value = String(draftSettings.readingMinutes[key]);
+  input.setAttribute('aria-label', `${READING_ROW_LABELS[key]}分钟数`);
+  input.addEventListener('input', () => {
+    draftSettings.readingMinutes[key] = clampInt(
+      input.value,
+      LIMITS.taskMin,
+      LIMITS.taskMax,
+      draftSettings.readingMinutes[key],
+    );
+    updateReadingSummary();
+  });
+  input.addEventListener('change', () => normalizeReadingInput(key));
+
+  const unit = document.createElement('span');
+  unit.className = 'stepper-unit';
+  unit.textContent = '分';
+
+  const plus = createReadingStepButton(key, 1);
+
+  stepper.append(minus, input, unit, plus);
+  row.append(label, stepper);
+  els.readingTaskSettings.append(row);
+
+  readingInputs.set(key, input);
+  readingStepButtons.push(minus, plus);
+}
+
+function buildReadingSettingsForm() {
+  collectReadingInputs();
+  els.readingTaskSettings.innerHTML = '';
+  readingInputs = new Map();
+  readingStepButtons = [];
+
+  const keys = draftSettings.readingSplit
+    ? ['single1', 'single2', 'long', 'vocab']
+    : ['combined', 'long', 'vocab'];
+  keys.forEach(addReadingRow);
+  syncReadingStepperState();
+  updateReadingSummary();
+}
+
+function collectReadingInputs() {
+  const result = { ...draftSettings.readingMinutes };
+  readingInputs.forEach((input, key) => {
+    result[key] = clampInt(
+      input.value,
+      LIMITS.taskMin,
+      LIMITS.taskMax,
+      draftSettings.readingMinutes[key],
+    );
+  });
+  draftSettings.readingMinutes = result;
+  return result;
+}
+
+function readReadingInput(key) {
+  const input = readingInputs.get(key);
+  return clampInt(
+    input ? input.value : draftSettings.readingMinutes[key],
+    LIMITS.taskMin,
+    LIMITS.taskMax,
+    draftSettings.readingMinutes[key],
+  );
+}
+
+function normalizeReadingInput(key) {
+  const value = readReadingInput(key);
+  draftSettings.readingMinutes[key] = value;
+  const input = readingInputs.get(key);
+  if (input) input.value = String(value);
+  syncReadingStepperState();
+  updateReadingSummary();
+}
+
+function stepReading(key, delta) {
+  const current = readReadingInput(key);
+  const next = clampInt(
+    current + delta,
+    LIMITS.taskMin,
+    LIMITS.taskMax,
+    current,
+  );
+  draftSettings.readingMinutes[key] = next;
+  const input = readingInputs.get(key);
+  if (input) input.value = String(next);
+  syncReadingStepperState();
+  updateReadingSummary();
+}
+
+function syncReadingStepperState() {
+  readingStepButtons.forEach((button) => {
+    const key = button.dataset.readingKey;
+    const delta = Number(button.dataset.delta);
+    const value = readReadingInput(key);
+    button.disabled =
+      (delta < 0 && value <= LIMITS.taskMin) ||
+      (delta > 0 && value >= LIMITS.taskMax);
+  });
+}
+
+function readingTotalMinutes(minutes, split) {
+  if (split) {
+    return (
+      minutes.single1 + minutes.single2 + minutes.long + minutes.vocab
+    );
+  }
+  return minutes.combined + minutes.long + minutes.vocab;
+}
+
 function syncSettingsForm() {
   taskInputs.forEach((input, id) => {
     input.value = String(draftSettings.taskMinutes[inputTaskIndex(id)]);
+  });
+  readingInputs.forEach((input, key) => {
+    input.value = String(draftSettings.readingMinutes[key]);
   });
   els.topSwitch.setAttribute('aria-checked', String(draftSettings.alwaysOnTop));
   els.soundSwitch.setAttribute(
@@ -1252,7 +1640,77 @@ function syncSettingsForm() {
     'aria-checked',
     String(draftSettings.reddenEnabled),
   );
+  els.midpointSwitch.setAttribute(
+    'aria-checked',
+    String(draftSettings.readingMidpointEnabled),
+  );
+  els.readModeCombined.classList.toggle('active', !draftSettings.readingSplit);
+  els.readModeSplit.classList.toggle('active', draftSettings.readingSplit);
   syncStepperState();
+  syncReadingStepperState();
+  updateSettingsSections();
+  updatePracticeTotalNote();
+  updateReadingSummary();
+}
+
+function updateSettingsSections() {
+  const isReading = settingsSection === 'reading';
+  els.practiceSettings.classList.toggle('hidden', isReading);
+  els.readingSettings.classList.toggle('hidden', !isReading);
+  els.settingsTabPractice.classList.toggle('active', !isReading);
+  els.settingsTabReading.classList.toggle('active', isReading);
+  els.settingsTabPractice.setAttribute('aria-selected', String(!isReading));
+  els.settingsTabReading.setAttribute('aria-selected', String(isReading));
+}
+
+function updatePracticeTotalNote() {
+  const total = draftSettings.taskMinutes.reduce((sum, value) => sum + value, 0);
+  els.practiceTotalNote.textContent = `练习总剩余 = ${formatTotal(total * 60 * 1000)}（下面各计时项之和，可在主界面关闭）。`;
+}
+
+function readingOverrunState() {
+  const minutes = collectReadingInputs();
+  const total = readingTotalMinutes(minutes, draftSettings.readingSplit);
+  const overrun = Math.max(0, total - READING_BUDGET_MINUTES);
+  const translationLeft = Math.max(
+    0,
+    TRANSLATION_TOTAL_MINUTES - overrun,
+  );
+  return {
+    total,
+    overrun,
+    translationLeft,
+    forced: total > READING_BUDGET_MINUTES + (TRANSLATION_TOTAL_MINUTES - TRANSLATION_MIN_MINUTES),
+  };
+}
+
+function updateReadingSummary() {
+  const state = readingOverrunState();
+  let text = `当前阅读总时长 <b>${state.total}</b> min，预算 ${READING_BUDGET_MINUTES} min。`;
+  if (state.total > READING_BUDGET_MINUTES) {
+    if (state.forced) {
+      text = `当前设置的阅读总长已达 <b class="danger-num">${state.total}</b> min，翻译只剩 <b class="danger-num">${state.translationLeft}</b> min！建议翻译不要少于 ${TRANSLATION_MIN_MINUTES} min。`;
+    } else {
+      text = `当前阅读时长为 <b class="danger-num">${state.total}</b> min，阅读总时长为 ${READING_BUDGET_MINUTES} min，你现在偷走了翻译时长的 <b class="danger-num">${state.overrun}</b> min。${
+        draftSettings.readingOverWarningSuppressed
+          ? '保存时不再弹窗。'
+          : '保存时会弹窗确认。'
+      }`;
+    }
+  }
+  els.readingSummary.innerHTML = text;
+  els.restoreReadingWarning.classList.toggle(
+    'hidden',
+    !draftSettings.readingOverWarningSuppressed,
+  );
+
+  const midpointMs = draftSettings.readingMinutes.combined * 30 * 1000;
+  els.midpointSettingLabel.textContent = `${formatElapsed(midpointMs)} 换篇提醒`;
+  els.midpointSettingRow.classList.toggle('hidden', draftSettings.readingSplit);
+  els.midpointSwitch.setAttribute(
+    'aria-checked',
+    String(draftSettings.readingMidpointEnabled),
+  );
 }
 
 async function persistPatch(patch) {
@@ -1273,21 +1731,41 @@ async function persistPatch(patch) {
   }
 }
 
-function openSettings() {
+function openSettings(options = {}) {
   if (settingsOpen || !session) return;
 
+  hideMidpointNotice();
+  els.toast.classList.remove('show');
   settingsOpen = true;
   resumeAfterSettings = session.running;
   if (session.running) pauseSession();
 
   draftSettings = cloneSettings(settings);
+  settingsSection =
+    options.section === 'reading' || options.section === 'practice'
+      ? options.section
+      : session.mode === 'reading'
+        ? 'reading'
+        : 'practice';
+
+  if (options.enableSplit && !draftSettings.readingSplit) {
+    const combined = draftSettings.readingMinutes.combined;
+    const first = Math.max(1, Math.ceil(combined / 2));
+    draftSettings.readingMinutes.single1 = first;
+    draftSettings.readingMinutes.single2 = Math.max(1, combined - first);
+    draftSettings.readingSplit = true;
+  }
+
   buildSettingsForm();
   syncSettingsForm();
   els.settingsPanel.classList.add('open');
   els.settingsPanel.setAttribute('aria-hidden', 'false');
 
   setTimeout(() => {
-    const firstInput = els.taskSettings.querySelector('input');
+    const container = els.readingSettings.classList.contains('hidden')
+      ? els.taskSettings
+      : els.readingTaskSettings;
+    const firstInput = container.querySelector('input');
     if (firstInput) firstInput.focus({ preventScroll: true });
   }, 40);
 }
@@ -1312,22 +1790,28 @@ function closeSettings({ resume = true } = {}) {
   }
 }
 
-async function saveSettings() {
-  const minutes = TASK_IDS.map((id) => {
-    const input = taskInputs.get(id);
-    const index = TASK_IDS.indexOf(id);
-    return clampInt(
-      input ? input.value : draftSettings.taskMinutes[index],
-      LIMITS.taskMin,
-      LIMITS.taskMax,
-      draftSettings.taskMinutes[index],
-    );
-  });
+const READING_MINUTE_KEYS = Object.freeze([
+  'combined',
+  'single1',
+  'single2',
+  'long',
+  'vocab',
+]);
 
-  const next = sanitizeSettings({ ...draftSettings, taskMinutes: minutes });
-  const durationChanged = minutes.some(
+function readingSettingsChanged(a, b) {
+  return (
+    a.readingSplit !== b.readingSplit ||
+    READING_MINUTE_KEYS.some(
+      (key) => a.readingMinutes[key] !== b.readingMinutes[key],
+    )
+  );
+}
+
+async function commitSettings(next) {
+  const practiceChanged = next.taskMinutes.some(
     (value, index) => value !== settings.taskMinutes[index],
   );
+  const readingChanged = readingSettingsChanged(next, settings);
 
   els.saveSettingsBtn.disabled = true;
   els.saveSettingsBtn.textContent = '保存中…';
@@ -1352,14 +1836,105 @@ async function saveSettings() {
   els.saveSettingsBtn.disabled = false;
   els.saveSettingsBtn.textContent = '保存设置';
 
-  const needsReset = session.mode === 'practice' && durationChanged;
+  const needsReset =
+    (session.mode === 'practice' && practiceChanged) ||
+    (session.mode === 'reading' && readingChanged);
+
   closeSettings({ resume: !needsReset });
   if (needsReset) {
     resetSession({ announce: false });
-    showToast('设置已保存，本轮已重置');
-  } else {
-    showToast('设置已保存');
   }
+
+  const total = readingTotalMinutes(
+    saved.readingMinutes,
+    saved.readingSplit,
+  );
+  if (readingChanged && total > READING_BUDGET_MINUTES) {
+    showToast(
+      saved.readingOverWarningSuppressed
+        ? '已保存，超时长弹窗已关闭'
+        : '阅读时长设置已保存',
+      3000,
+    );
+  } else {
+    showToast(needsReset ? '设置已保存，本轮已重置' : '设置已保存');
+  }
+}
+
+function hideReadingWarning() {
+  pendingReadingSettings = null;
+  pendingReadingForced = false;
+  els.readingWarningModal.classList.remove('show');
+  els.readingWarningModal.setAttribute('aria-hidden', 'true');
+}
+
+function showReadingWarning(next, forced) {
+  pendingReadingSettings = next;
+  pendingReadingForced = forced;
+
+  const total = readingTotalMinutes(next.readingMinutes, next.readingSplit);
+  const overrun = Math.max(0, total - READING_BUDGET_MINUTES);
+  const translationLeft = Math.max(0, TRANSLATION_TOTAL_MINUTES - overrun);
+
+  if (forced) {
+    els.readingWarningTitle.textContent = '阅读时长过长';
+    els.readingWarningText.innerHTML = `当前设置的阅读总长已达 <b class="danger-num">${total}</b> min，翻译只剩 <b class="danger-num">${translationLeft}</b> min！建议翻译不要少于 ${TRANSLATION_MIN_MINUTES} min，请慎重考虑阅读时长设置！`;
+    els.readingWarningCheckRow.classList.add('hidden');
+    els.readingWarningCheck.checked = false;
+    els.readingWarningConfirm.textContent = '我就要这么久';
+  } else {
+    els.readingWarningTitle.textContent = '阅读时长超出 40 分钟';
+    els.readingWarningText.innerHTML = `当前阅读时长为 <b class="danger-num">${total}</b> min，阅读总时长为 ${READING_BUDGET_MINUTES} min，你现在正在偷走翻译的时长，是否继续？`;
+    els.readingWarningCheckRow.classList.remove('hidden');
+    els.readingWarningCheck.checked = false;
+    els.readingWarningConfirm.textContent = '是，保存';
+  }
+
+  els.readingWarningModal.classList.add('show');
+  els.readingWarningModal.setAttribute('aria-hidden', 'false');
+  setTimeout(() => els.readingWarningConfirm.focus({ preventScroll: true }), 30);
+}
+
+async function saveSettings() {
+  const minutes = TASK_IDS.map((id) => {
+    const input = taskInputs.get(id);
+    const index = TASK_IDS.indexOf(id);
+    return clampInt(
+      input ? input.value : draftSettings.taskMinutes[index],
+      LIMITS.taskMin,
+      LIMITS.taskMax,
+      draftSettings.taskMinutes[index],
+    );
+  });
+
+  const reading = collectReadingInputs();
+  const next = sanitizeSettings({
+    ...draftSettings,
+    taskMinutes: minutes,
+    readingMinutes: reading,
+  });
+  const practiceChanged = minutes.some(
+    (value, index) => value !== settings.taskMinutes[index],
+  );
+  const readingChanged = readingSettingsChanged(next, settings);
+  const total = readingTotalMinutes(next.readingMinutes, next.readingSplit);
+
+  if (readingChanged && total > READING_BUDGET_MINUTES) {
+    const forced =
+      total >
+      READING_BUDGET_MINUTES +
+        (TRANSLATION_TOTAL_MINUTES - TRANSLATION_MIN_MINUTES);
+    if (forced) {
+      showReadingWarning(next, true);
+      return;
+    }
+    if (!next.readingOverWarningSuppressed) {
+      showReadingWarning(next, false);
+      return;
+    }
+  }
+
+  await commitSettings(next);
 }
 
 async function togglePin() {
@@ -1376,6 +1951,7 @@ async function switchMode(mode) {
   if (!session || session.mode === mode) return;
   if (settingsOpen) closeSettings({ resume: false });
 
+  hideMidpointNotice();
   persistentShakeActive = false;
   safeStopShake();
   settings.mode = mode;
@@ -1383,10 +1959,13 @@ async function switchMode(mode) {
   buildModuleBar();
   render();
   await persistPatch({ mode });
-  showToast(
-    mode === 'exam' ? '考试模式 · 完整流程 130 分钟' : '练习模式 · 拖动排序',
-    2400,
-  );
+  const message =
+    mode === 'exam'
+      ? '考试模式 · 完整流程 130 分钟'
+      : mode === 'reading'
+        ? '阅读精练 · 40 分钟阅读预算'
+        : '练习模式 · 考试五项';
+  showToast(message, 2400);
 }
 
 async function togglePracticeTotal() {
@@ -1401,6 +1980,63 @@ async function togglePracticeTotal() {
   }
 }
 
+function showMidpointNotice(module) {
+  els.midpointText.innerHTML = `仔细阅读已过 <b>${formatElapsed(module.midpointMs)}</b>，两篇共 <b>${formatElapsed(module.durationMs)}</b>，现在该做下一篇了。`;
+  els.midpointSwitchQuick.setAttribute(
+    'aria-checked',
+    String(settings.readingMidpointEnabled),
+  );
+  els.midpointNotice.classList.add('show');
+  els.midpointNotice.setAttribute('aria-hidden', 'false');
+}
+
+function hideMidpointNotice() {
+  els.midpointNotice.classList.remove('show');
+  els.midpointNotice.setAttribute('aria-hidden', 'true');
+}
+
+async function toggleMidpointSetting() {
+  settings.readingMidpointEnabled = !settings.readingMidpointEnabled;
+  draftSettings = cloneSettings(settings);
+  els.midpointSwitchQuick.setAttribute(
+    'aria-checked',
+    String(settings.readingMidpointEnabled),
+  );
+  els.midpointSwitch.setAttribute(
+    'aria-checked',
+    String(settings.readingMidpointEnabled),
+  );
+  await persistPatch({
+    readingMidpointEnabled: settings.readingMidpointEnabled,
+  });
+  showToast(
+    settings.readingMidpointEnabled
+      ? '已开启换篇提醒'
+      : '已关闭换篇提醒，到点才提醒',
+    2200,
+  );
+}
+
+function setReadingSplit(split) {
+  collectReadingInputs();
+  if (draftSettings.readingSplit === split) return;
+
+  if (split) {
+    const combined = draftSettings.readingMinutes.combined;
+    const first = Math.max(1, Math.ceil(combined / 2));
+    draftSettings.readingMinutes.single1 = first;
+    draftSettings.readingMinutes.single2 = Math.max(1, combined - first);
+  } else {
+    draftSettings.readingMinutes.combined =
+      draftSettings.readingMinutes.single1 +
+      draftSettings.readingMinutes.single2;
+  }
+
+  draftSettings.readingSplit = split;
+  buildReadingSettingsForm();
+  syncSettingsForm();
+}
+
 function bindEvents() {
   els.toggleBtn.addEventListener('click', toggleTimer);
   els.resetBtn.addEventListener('click', () => resetSession());
@@ -1413,11 +2049,55 @@ function bindEvents() {
 
   els.modeExam.addEventListener('click', () => switchMode('exam'));
   els.modePractice.addEventListener('click', () => switchMode('practice'));
+  els.modeReading.addEventListener('click', () => switchMode('reading'));
   els.totalSwitch.addEventListener('click', togglePracticeTotal);
   els.flowBtn.addEventListener('click', startFlow);
 
   els.settingsCloseBtn.addEventListener('click', () => closeSettings());
   els.saveSettingsBtn.addEventListener('click', saveSettings);
+  els.settingsTabPractice.addEventListener('click', () => {
+    settingsSection = 'practice';
+    updateSettingsSections();
+  });
+  els.settingsTabReading.addEventListener('click', () => {
+    settingsSection = 'reading';
+    updateSettingsSections();
+  });
+  els.readModeCombined.addEventListener('click', () => setReadingSplit(false));
+  els.readModeSplit.addEventListener('click', () => setReadingSplit(true));
+  els.midpointSwitch.addEventListener('click', () => {
+    draftSettings.readingMidpointEnabled =
+      !draftSettings.readingMidpointEnabled;
+    els.midpointSwitch.setAttribute(
+      'aria-checked',
+      String(draftSettings.readingMidpointEnabled),
+    );
+  });
+  els.midpointSwitchQuick.addEventListener('click', toggleMidpointSetting);
+  els.midpointClose.addEventListener('click', hideMidpointNotice);
+  els.midpointOk.addEventListener('click', hideMidpointNotice);
+  els.midpointSettings.addEventListener('click', () => {
+    hideMidpointNotice();
+    openSettings({ section: 'reading', enableSplit: true });
+  });
+  els.restoreReadingWarning.addEventListener('click', () => {
+    draftSettings.readingOverWarningSuppressed = false;
+    updateReadingSummary();
+    showToast('已恢复超时长弹窗提醒');
+  });
+  els.readingWarningCancel.addEventListener('click', () => {
+    hideReadingWarning();
+    els.saveSettingsBtn.focus({ preventScroll: true });
+  });
+  els.readingWarningConfirm.addEventListener('click', () => {
+    if (!pendingReadingSettings) return;
+    const next = pendingReadingSettings;
+    if (!pendingReadingForced && els.readingWarningCheck.checked) {
+      next.readingOverWarningSuppressed = true;
+    }
+    hideReadingWarning();
+    commitSettings(next);
+  });
 
   const bindSwitch = (element, key) => {
     element.addEventListener('click', () => {
@@ -1435,6 +2115,23 @@ function bindEvents() {
   document.addEventListener('pointercancel', onPointerUp);
 
   window.addEventListener('keydown', (event) => {
+    if (els.readingWarningModal.classList.contains('show')) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        hideReadingWarning();
+        els.saveSettingsBtn.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    if (els.midpointNotice.classList.contains('show')) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        hideMidpointNotice();
+      }
+      return;
+    }
+
     if (event.key === 'Escape' && settingsOpen) {
       event.preventDefault();
       closeSettings();
@@ -1473,7 +2170,7 @@ function bindEvents() {
       return;
     }
 
-    if (/^[1-9]$/.test(event.key) && session.mode === 'practice') {
+    if (/^[1-9]$/.test(event.key) && session.mode !== 'exam') {
       const index = Number(event.key) - 1;
       if (index < session.modules.length) {
         event.preventDefault();
