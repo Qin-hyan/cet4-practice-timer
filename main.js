@@ -6,13 +6,44 @@ const path = require('node:path');
 
 const APP_NAME = '四级阅读计时器';
 const APP_ID = 'com.cet4.reading-timer';
-const WINDOW_SIZE = 288;
+const WINDOW_WIDTH = 376;
+const WINDOW_HEIGHT = 424;
+
+const TASK_IDS = Object.freeze([
+  'writing',
+  'careful-reading',
+  'info-matching',
+  'translation',
+  'banked-cloze',
+]);
 const TASK_DEFAULT_MINUTES = Object.freeze([30, 10, 15, 25, 5]);
 const DEFAULT_SETTINGS = Object.freeze({
+  mode: 'practice',
   taskMinutes: [...TASK_DEFAULT_MINUTES],
+  practiceOrder: [...TASK_IDS],
+  practiceTotalEnabled: true,
   alwaysOnTop: true,
   soundEnabled: true,
+  shakeEnabled: true,
+  reddenEnabled: true,
 });
+
+// 抖动：每 3.5 秒抖一次，一次约 0.4 秒；持续抖动直到用户暂停/重置。
+const SHAKE_INTERVAL_MS = 3500;
+const SHAKE_SEQUENCE = Object.freeze([
+  [14, 0],
+  [11, 0],
+  [8, 0],
+  [5, 0],
+  [2, 0],
+  [0, 0],
+  [-14, 0],
+  [-11, 0],
+  [-8, 0],
+  [-5, 0],
+  [-2, 0],
+  [0, 0],
+]);
 
 app.setName(APP_NAME);
 
@@ -27,6 +58,13 @@ let windowStatePath = '';
 let moveSaveTimer = null;
 let flashTimer = null;
 
+let shaking = false;
+let shakeBase = null;
+let shakeInterval = null;
+let shakeBurstTimer = null;
+let shakeStopTimer = null;
+let shakeInfinite = false;
+
 function clampInt(value, min, max, fallback) {
   const number = Number(value);
   if (!Number.isFinite(number)) return fallback;
@@ -40,9 +78,32 @@ function sanitizeTaskMinutes(input) {
   );
 }
 
+function sanitizePracticeOrder(input) {
+  const order = [];
+  const seen = new Set();
+  if (Array.isArray(input)) {
+    input.forEach((id) => {
+      if (TASK_IDS.includes(id) && !seen.has(id)) {
+        seen.add(id);
+        order.push(id);
+      }
+    });
+  }
+  TASK_IDS.forEach((id) => {
+    if (!seen.has(id)) order.push(id);
+  });
+  return order;
+}
+
 function sanitizeSettings(input = {}) {
   return {
+    mode: input.mode === 'exam' ? 'exam' : 'practice',
     taskMinutes: sanitizeTaskMinutes(input.taskMinutes),
+    practiceOrder: sanitizePracticeOrder(input.practiceOrder),
+    practiceTotalEnabled:
+      typeof input.practiceTotalEnabled === 'boolean'
+        ? input.practiceTotalEnabled
+        : DEFAULT_SETTINGS.practiceTotalEnabled,
     alwaysOnTop:
       typeof input.alwaysOnTop === 'boolean'
         ? input.alwaysOnTop
@@ -51,6 +112,14 @@ function sanitizeSettings(input = {}) {
       typeof input.soundEnabled === 'boolean'
         ? input.soundEnabled
         : DEFAULT_SETTINGS.soundEnabled,
+    shakeEnabled:
+      typeof input.shakeEnabled === 'boolean'
+        ? input.shakeEnabled
+        : DEFAULT_SETTINGS.shakeEnabled,
+    reddenEnabled:
+      typeof input.reddenEnabled === 'boolean'
+        ? input.reddenEnabled
+        : DEFAULT_SETTINGS.reddenEnabled,
   };
 }
 
@@ -84,30 +153,38 @@ function initialWindowPosition() {
     const desired = {
       x: Math.round(saved.x),
       y: Math.round(saved.y),
-      width: WINDOW_SIZE,
-      height: WINDOW_SIZE,
+      width: WINDOW_WIDTH,
+      height: WINDOW_HEIGHT,
     };
     const workArea = screen.getDisplayMatching(desired).workArea;
     return {
-      x: Math.min(Math.max(desired.x, workArea.x), workArea.x + workArea.width - WINDOW_SIZE),
-      y: Math.min(Math.max(desired.y, workArea.y), workArea.y + workArea.height - WINDOW_SIZE),
+      x: Math.min(
+        Math.max(desired.x, workArea.x),
+        workArea.x + workArea.width - WINDOW_WIDTH,
+      ),
+      y: Math.min(
+        Math.max(desired.y, workArea.y),
+        workArea.y + workArea.height - WINDOW_HEIGHT,
+      ),
     };
   }
 
   const workArea = screen.getPrimaryDisplay().workArea;
   return {
-    x: workArea.x + workArea.width - WINDOW_SIZE - 24,
+    x: workArea.x + workArea.width - WINDOW_WIDTH - 24,
     y: workArea.y + 24,
   };
 }
 
 function persistWindowPosition() {
   if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized()) return;
+  if (shaking) return;
   const [x, y] = mainWindow.getPosition();
   writeJsonAtomic(windowStatePath, { x, y });
 }
 
 function scheduleWindowPositionSave() {
+  if (shaking) return;
   clearTimeout(moveSaveTimer);
   moveSaveTimer = setTimeout(persistWindowPosition, 350);
 }
@@ -120,12 +197,84 @@ function stopFlash() {
   }
 }
 
+function runShakeBurst() {
+  if (!shaking || !mainWindow || mainWindow.isDestroyed() || !shakeBase) return;
+
+  clearTimeout(shakeBurstTimer);
+  let index = 0;
+
+  const step = () => {
+    if (!shaking || !mainWindow || mainWindow.isDestroyed() || !shakeBase) return;
+    if (index >= SHAKE_SEQUENCE.length) {
+      mainWindow.setPosition(shakeBase.x, shakeBase.y, false);
+      return;
+    }
+    const [dx, dy] = SHAKE_SEQUENCE[index];
+    index += 1;
+    mainWindow.setPosition(shakeBase.x + dx, shakeBase.y + dy, false);
+    shakeBurstTimer = setTimeout(step, 30);
+  };
+
+  step();
+}
+
+function startShake(durationMs = 0) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (!settings.shakeEnabled) return;
+
+  const bounded = Number(durationMs) > 0 ? Number(durationMs) : 0;
+
+  if (!shaking) {
+    const [baseX, baseY] = mainWindow.getPosition();
+    shakeBase = { x: baseX, y: baseY };
+    shaking = true;
+    shakeInfinite = false;
+    runShakeBurst();
+    shakeInterval = setInterval(runShakeBurst, SHAKE_INTERVAL_MS);
+  }
+
+  if (bounded === 0) {
+    // 无限抖动（到点后一直抖，直到用户暂停/停止计时）
+    shakeInfinite = true;
+    clearTimeout(shakeStopTimer);
+    shakeStopTimer = null;
+    return;
+  }
+
+  if (shakeInfinite) return;
+
+  clearTimeout(shakeStopTimer);
+  shakeStopTimer = setTimeout(stopShake, bounded);
+}
+
+function stopShake() {
+  const wasShaking = shaking;
+  shaking = false;
+  shakeInfinite = false;
+  clearInterval(shakeInterval);
+  clearTimeout(shakeBurstTimer);
+  clearTimeout(shakeStopTimer);
+  shakeInterval = null;
+  shakeBurstTimer = null;
+  shakeStopTimer = null;
+
+  if (wasShaking && shakeBase && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setPosition(shakeBase.x, shakeBase.y, false);
+  }
+  shakeBase = null;
+
+  if (wasShaking) {
+    clearTimeout(moveSaveTimer);
+    moveSaveTimer = setTimeout(persistWindowPosition, 120);
+  }
+}
+
 function createWindow() {
   const position = initialWindowPosition();
 
   mainWindow = new BrowserWindow({
-    width: WINDOW_SIZE,
-    height: WINDOW_SIZE,
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT,
     useContentSize: true,
     x: position.x,
     y: position.y,
@@ -156,16 +305,24 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
   mainWindow.once('ready-to-show', () => {
-    mainWindow.setContentSize(WINDOW_SIZE, WINDOW_SIZE);
+    mainWindow.setContentSize(WINDOW_WIDTH, WINDOW_HEIGHT);
     mainWindow.show();
   });
 
   mainWindow.on('moved', scheduleWindowPositionSave);
   mainWindow.on('focus', stopFlash);
-  mainWindow.on('close', persistWindowPosition);
+  mainWindow.on('close', () => {
+    stopShake();
+    persistWindowPosition();
+  });
   mainWindow.on('closed', () => {
     clearTimeout(moveSaveTimer);
     clearTimeout(flashTimer);
+    clearInterval(shakeInterval);
+    clearTimeout(shakeBurstTimer);
+    clearTimeout(shakeStopTimer);
+    shaking = false;
+    shakeBase = null;
     mainWindow = null;
   });
 
@@ -183,12 +340,11 @@ function registerIpcHandlers() {
     settings = sanitizeSettings({ ...settings, ...(patch || {}) });
     persistSettings();
 
-    if (
-      mainWindow &&
-      !mainWindow.isDestroyed() &&
-      previous.alwaysOnTop !== settings.alwaysOnTop
-    ) {
-      mainWindow.setAlwaysOnTop(settings.alwaysOnTop, 'floating');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (previous.alwaysOnTop !== settings.alwaysOnTop) {
+        mainWindow.setAlwaysOnTop(settings.alwaysOnTop, 'floating');
+      }
+      if (!settings.shakeEnabled) stopShake();
     }
 
     return settings;
@@ -196,16 +352,31 @@ function registerIpcHandlers() {
 
   ipcMain.handle('window:close', () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+    return true;
   });
 
   ipcMain.handle('window:flash', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
     mainWindow.flashFrame(true);
     clearTimeout(flashTimer);
     flashTimer = setTimeout(stopFlash, 15000);
+    return true;
   });
 
-  ipcMain.handle('window:stop-flash', stopFlash);
+  ipcMain.handle('window:stop-flash', () => {
+    stopFlash();
+    return true;
+  });
+
+  ipcMain.handle('window:shake-start', (_event, durationMs) => {
+    startShake(durationMs);
+    return true;
+  });
+
+  ipcMain.handle('window:shake-stop', () => {
+    stopShake();
+    return true;
+  });
 }
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();

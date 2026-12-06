@@ -7,7 +7,7 @@
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'"
   >
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>四级阅读计时器</title>
+  <title>四级计时器</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -40,14 +40,15 @@
     </symbol>
   </svg>
 
-  <div class="app" id="app" data-state="idle">
-    <div class="ambient ambient-blue"></div>
-    <div class="ambient ambient-warm"></div>
+  <div class="app" id="app" data-mode="practice" data-state="idle">
+    <div class="ambient ambient-sage"></div>
+    <div class="ambient ambient-rose"></div>
+    <div class="urgency-layer" aria-hidden="true"></div>
 
     <header class="titlebar">
       <div class="brand">
         <span class="status-dot"></span>
-        <span class="brand-name">四级阅读</span>
+        <span class="brand-name">四级计时</span>
         <span class="brand-tag">CET-4</span>
       </div>
       <div class="window-actions">
@@ -63,22 +64,53 @@
       </div>
     </header>
 
+    <div class="mode-row">
+      <div class="mode-tabs" role="tablist" aria-label="计时模式">
+        <button class="mode-tab" id="modeExam" data-mode="exam" type="button" role="tab" aria-selected="false">考试模式</button>
+        <button class="mode-tab" id="modePractice" data-mode="practice" type="button" role="tab" aria-selected="true">练习模式</button>
+      </div>
+      <button class="mini-toggle" id="totalSwitch" type="button" role="switch" aria-checked="true" title="练习模式总计时">
+        <span class="mini-dot"></span>
+        <span>总计时</span>
+      </button>
+    </div>
+
+    <section class="total-row" id="totalRow" aria-label="总剩余时间">
+      <span class="total-label" id="totalLabel">总剩余</span>
+      <span class="total-clock" id="totalTime">2:10:00</span>
+      <span class="total-track" aria-hidden="true"><span class="total-fill" id="totalFill"></span></span>
+    </section>
+
+    <div class="warning-banner" id="warningBanner" role="status">
+      <span class="warning-dot"></span>
+      <span>考试还剩 30 分钟</span>
+    </div>
+
     <main class="timer-panel">
       <div class="timer-caption">
         <span class="caption-dot"></span>
         <span id="timerCaption">写作 · 限时</span>
       </div>
-      <div class="countdown" id="countdown" role="timer" aria-live="off">30:00</div>
+      <div class="countdown" id="countdown" role="timer" aria-live="off">00:00</div>
+      <div class="limit-row">
+        <span id="limitText">限时 30:00</span>
+        <span class="limit-sep"></span>
+        <span class="limit-hint" id="phaseHint">短文写作</span>
+      </div>
       <div class="progress-track" aria-hidden="true">
         <span class="progress-fill" id="progressFill"></span>
       </div>
-      <div class="session-meta">
-        <span id="taskMeta">第 1 / 5 项</span>
-        <span class="meta-divider"></span>
-        <span id="totalTime">总剩余 1:25:00</span>
-      </div>
-      <div class="question-grid" id="taskGrid" aria-label="各题型剩余时间"></div>
     </main>
+
+    <section class="module-section">
+      <div class="module-head">
+        <span class="module-hint" id="moduleHint">拖动排序 · 左起先计时</span>
+        <button class="flow-btn" id="flowBtn" type="button">全流程
+          <svg class="icon icon-fill flow-icon"><use href="#i-play"></use></svg>
+        </button>
+      </div>
+      <div class="module-bar" id="moduleBar" aria-label="计时模块"></div>
+    </section>
 
     <footer class="controls">
       <button class="round-btn" id="resetBtn" type="button" aria-label="重置本轮" title="重置本轮 (R)">
@@ -87,7 +119,7 @@
       <button class="primary-btn" id="toggleBtn" type="button" aria-label="开始计时" title="开始 / 暂停 (S)">
         <svg class="icon icon-fill"><use id="toggleIcon" href="#i-play"></use></svg>
       </button>
-      <button class="round-btn" id="nextBtn" type="button" aria-label="下一题" title="下一题 (N)">
+      <button class="round-btn" id="nextBtn" type="button" aria-label="下一部分" title="下一部分 (N)">
         <svg class="icon"><use href="#i-next"></use></svg>
       </button>
     </footer>
@@ -97,15 +129,17 @@
     <section class="settings" id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" aria-hidden="true">
       <div class="settings-header">
         <div>
-          <h2 id="settingsTitle">计时设置</h2>
-          <p>每项限时（分钟），改动会重置本轮</p>
+          <h2 id="settingsTitle">设置</h2>
+          <p>练习模块时长（分钟）· 改动会重置本轮</p>
         </div>
         <button class="icon-btn" id="settingsCloseBtn" type="button" aria-label="关闭设置" title="关闭设置">
           <svg class="icon"><use href="#i-close"></use></svg>
         </button>
       </div>
 
-      <div class="task-settings" id="taskSettings" aria-label="各题型分钟数"></div>
+      <div class="task-settings" id="taskSettings" aria-label="各模块分钟数"></div>
+
+      <p class="setting-note">练习模式总剩余固定为四级考试总时长 130:00，可在主界面关闭。</p>
 
       <div class="switch-grid">
         <div class="switch-row">
@@ -115,6 +149,14 @@
         <div class="switch-row">
           <span>结束响铃</span>
           <button class="switch" id="soundSwitch" type="button" role="switch" aria-checked="true" aria-label="结束响铃"></button>
+        </div>
+        <div class="switch-row">
+          <span>窗口抖动</span>
+          <button class="switch" id="shakeSwitch" type="button" role="switch" aria-checked="true" aria-label="到点窗口抖动"></button>
+        </div>
+        <div class="switch-row">
+          <span>临界变色</span>
+          <button class="switch" id="reddenSwitch" type="button" role="switch" aria-checked="true" aria-label="临界数字与背景变红"></button>
         </div>
       </div>
 

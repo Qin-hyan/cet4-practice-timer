@@ -1,7 +1,5 @@
 node_modules/
 release/
-.test-user-data/
-.packaged-test-data/
-.alarm-test-data/
+.*-data/
 test/screenshots/
 *.log

@@ -8,23 +8,33 @@ const { _electron: electron } = require('playwright-core');
 const rootDir = path.resolve(__dirname, '..');
 const testDataDir = path.join(rootDir, '.test-user-data');
 const screenshotsDir = path.join(rootDir, 'test', 'screenshots');
-const TASK_NAMES = ['写作', '仔细阅读', '信息匹配', '翻译', '选词填空'];
+const TASK_NAMES = ['写作', '仔细', '匹配', '翻译', '选词'];
+const EXAM_NAMES = ['写作', '听力', '收卡', '阅读', '翻译'];
+let currentApp = null;
 
-function secondsFromClock(clock) {
-  const [minutes, seconds] = clock.split(':').map(Number);
-  return minutes * 60 + seconds;
+function launchEnv() {
+  const env = { ...process.env, CET4_TIMER_USER_DATA: testDataDir };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return env;
 }
 
 async function launchApp() {
   const app = await electron.launch({
     args: ['.'],
     cwd: rootDir,
-    env: { ...process.env, CET4_TIMER_USER_DATA: testDataDir },
+    env: launchEnv(),
+  });
+  currentApp = app;
+  app.process().stderr?.on('data', (data) => {
+    const text = data.toString();
+    if (!text.includes('Debugger ending')) process.stderr.write(`[main] ${text}`);
   });
   const page = await app.firstWindow();
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.waitForSelector('#countdown');
-  await page.waitForTimeout(400);
-  return { app, page };
+  await page.waitForTimeout(450);
+  return { app, page, pageErrors };
 }
 
 async function windowState(app) {
@@ -33,241 +43,374 @@ async function windowState(app) {
     return {
       alwaysOnTop: win.isAlwaysOnTop(),
       contentBounds: win.getContentBounds(),
+      position: win.getPosition(),
       title: win.getTitle(),
     };
   });
 }
 
-async function setTaskMinutes(page, minutes, { sound } = {}) {
-  await page.locator('#settingsBtn').click();
-  await page.waitForTimeout(220);
-  for (let index = 0; index < minutes.length; index += 1) {
-    await page.locator(`#taskInput-${index}`).fill(String(minutes[index]));
-  }
-
-  if (sound !== undefined) {
-    const checked = (await page.locator('#soundSwitch').getAttribute('aria-checked')) === 'true';
-    if (checked !== sound) await page.locator('#soundSwitch').click();
-  }
-
-  await page.locator('#saveSettingsBtn').click();
-  await page.waitForTimeout(350);
+async function pagePosition(app) {
+  return app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].getPosition(),
+  );
 }
 
-async function chipTimes(page) {
-  return page.locator('.q-time').allTextContents();
+async function setClockOffset(page, seconds) {
+  await page.evaluate((value) => {
+    if (!window.__realNow) window.__realNow = Date.now.bind(Date);
+    Date.now = () => window.__realNow() + value * 1000;
+  }, seconds);
+}
+
+function secondsFromClock(clock) {
+  const parts = clock.split(':').map(Number);
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return parts[0] * 60 + parts[1];
+}
+
+async function openSettings(page) {
+  await page.locator('#settingsBtn').click();
+  await page.waitForTimeout(260);
+}
+
+async function saveSettings(page) {
+  await page.locator('#saveSettingsBtn').click();
+  await page.waitForTimeout(420);
+}
+
+async function setSwitch(page, selector, desired) {
+  const checked = await page.locator(selector).getAttribute('aria-checked');
+  if (checked !== String(desired)) {
+    await page.locator(selector).click();
+  }
+}
+
+async function screenshot(page, name) {
+  await page.screenshot({
+    path: path.join(screenshotsDir, name),
+    omitBackground: true,
+  });
 }
 
 async function run() {
   fs.rmSync(testDataDir, { recursive: true, force: true });
   fs.mkdirSync(screenshotsDir, { recursive: true });
 
-  let { app, page } = await launchApp();
+  let { app, page, pageErrors } = await launchApp();
 
   const initialWindow = await windowState(app);
-  assert.equal(initialWindow.alwaysOnTop, true, 'window should be always on top by default');
+  assert.equal(initialWindow.alwaysOnTop, true, 'window should stay on top');
   assert.deepEqual(
-    { width: initialWindow.contentBounds.width, height: initialWindow.contentBounds.height },
-    { width: 288, height: 288 },
-    'window content area should be square',
+    {
+      width: initialWindow.contentBounds.width,
+      height: initialWindow.contentBounds.height,
+    },
+    { width: 376, height: 424 },
+    'window content area should match the compact timer layout',
   );
-  assert.equal(await page.locator('#countdown').textContent(), '30:00');
-  assert.equal(await page.locator('.q-chip').count(), 5);
-  assert.deepEqual(await page.locator('.q-name').allTextContents(), TASK_NAMES);
-  assert.deepEqual(await chipTimes(page), ['30:00', '10:00', '15:00', '25:00', '05:00']);
-  assert.equal(await page.locator('#taskMeta').textContent(), '第 1 / 5 项');
-  assert.equal(await page.locator('#totalTime').textContent(), '总剩余 1:25:00');
-  assert.equal(await page.locator('#app').getAttribute('data-state'), 'idle');
-  assert.equal(await page.locator('#app').evaluate((node) => node.clientWidth), 272);
-  assert.equal(await page.locator('#app').evaluate((node) => node.clientHeight), 272);
-  await page.screenshot({
-    path: path.join(screenshotsDir, '01-initial.png'),
-    omitBackground: true,
-  });
+  assert.equal(await page.locator('#app').getAttribute('data-mode'), 'practice');
+  assert.equal(await page.locator('#countdown').textContent(), '00:00');
+  assert.equal(await page.locator('#totalTime').textContent(), '2:10:00');
+  assert.deepEqual(await page.locator('.chip-name').allTextContents(), TASK_NAMES);
+  assert.equal(await page.locator('.module-chip').count(), 5);
+  await screenshot(page, '01-practice.png');
 
-  await page.locator('#settingsBtn').click();
-  await page.waitForTimeout(250);
-  assert.equal(await page.locator('#taskInput-0').inputValue(), '30');
-  assert.equal(await page.locator('#taskInput-1').inputValue(), '10');
-  assert.equal(await page.locator('#taskInput-2').inputValue(), '15');
-  assert.equal(await page.locator('#taskInput-3').inputValue(), '25');
-  assert.equal(await page.locator('#taskInput-4').inputValue(), '5');
-  const settingsPanelSize = await page.locator('#settingsPanel').evaluate((node) => ({
+  await openSettings(page);
+  assert.equal(await page.locator('#minutes-writing').inputValue(), '30');
+  assert.equal(await page.locator('#minutes-careful-reading').inputValue(), '10');
+  assert.equal(await page.locator('#minutes-info-matching').inputValue(), '15');
+  assert.equal(await page.locator('#minutes-translation').inputValue(), '25');
+  assert.equal(await page.locator('#minutes-banked-cloze').inputValue(), '5');
+  const settingsSize = await page.locator('#settingsPanel').evaluate((node) => ({
     scrollHeight: node.scrollHeight,
     clientHeight: node.clientHeight,
   }));
   assert.ok(
-    settingsPanelSize.scrollHeight <= settingsPanelSize.clientHeight + 1,
-    `settings panel should fit without scrolling: ${JSON.stringify(settingsPanelSize)}`,
+    settingsSize.scrollHeight <= settingsSize.clientHeight + 1,
+    `settings should fit without scrolling: ${JSON.stringify(settingsSize)}`,
   );
-  await page.screenshot({
-    path: path.join(screenshotsDir, '02-settings.png'),
-    omitBackground: true,
-  });
-  await page.locator('#settingsCloseBtn').click();
-  await page.waitForTimeout(250);
+  for (const selector of ['#topSwitch', '#soundSwitch', '#shakeSwitch', '#reddenSwitch']) {
+    assert.equal(await page.locator(selector).getAttribute('aria-checked'), 'true');
+  }
+  await screenshot(page, '02-settings.png');
 
-  await setTaskMinutes(page, [3, 2, 2, 2, 2], { sound: false });
-  assert.equal(await page.locator('#countdown').textContent(), '03:00');
-  assert.deepEqual(await chipTimes(page), ['03:00', '02:00', '02:00', '02:00', '02:00']);
+  await page.locator('#minutes-writing').fill('1');
+  await page.locator('#minutes-careful-reading').fill('2');
+  await page.locator('#minutes-info-matching').fill('2');
+  await page.locator('#minutes-translation').fill('2');
+  await page.locator('#minutes-banked-cloze').fill('2');
+  await saveSettings(page);
   assert.match(await page.locator('#toast').textContent(), /设置已保存/);
+  assert.equal(await page.locator('#limitText').textContent(), '限时 01:00');
 
   const settingsOnDisk = JSON.parse(
     fs.readFileSync(path.join(testDataDir, 'settings.json'), 'utf8'),
   );
-  assert.deepEqual(settingsOnDisk, {
-    taskMinutes: [3, 2, 2, 2, 2],
-    alwaysOnTop: true,
-    soundEnabled: false,
-  });
+  assert.deepEqual(settingsOnDisk.taskMinutes, [1, 2, 2, 2, 2]);
+  assert.equal(settingsOnDisk.mode, 'practice');
 
-  await page.waitForTimeout(1900);
+  await setClockOffset(page, 0);
   await page.locator('#toggleBtn').click();
   await page.waitForTimeout(1250);
   assert.equal(await page.locator('#app').getAttribute('data-state'), 'running');
-  assert.ok(secondsFromClock(await page.locator('#countdown').textContent()) <= 179);
-  const runningTimes = await chipTimes(page);
-  assert.ok(secondsFromClock(runningTimes[0]) < 180, 'writing should be counting down');
-  assert.equal(secondsFromClock(runningTimes[1]), 120, 'reading should stay untouched');
-
-  await page.screenshot({
-    path: path.join(screenshotsDir, '03-running.png'),
-    omitBackground: true,
-  });
-
-  await page.locator('#nextBtn').click();
-  await page.waitForTimeout(1150);
-  await page.locator('#toggleBtn').click();
-  await page.waitForTimeout(250);
-  assert.equal(await page.locator('#app').getAttribute('data-state'), 'paused');
-  const chipTimesAfterSwitch = await chipTimes(page);
-  assert.ok(secondsFromClock(chipTimesAfterSwitch[0]) < 180, 'writing keeps its own time');
-  assert.ok(secondsFromClock(chipTimesAfterSwitch[1]) < 120, 'reading has its own time');
-  assert.equal(secondsFromClock(chipTimesAfterSwitch[2]), 120, 'matching should be untouched');
-  assert.equal(await page.locator('#taskMeta').textContent(), '第 2 / 5 项');
-  assert.match(await page.locator('#timerCaption').textContent(), /仔细阅读 · 已暂停/);
-
-  await page.screenshot({
-    path: path.join(screenshotsDir, '04-paused.png'),
-    omitBackground: true,
-  });
-
-  await page.locator('#toggleBtn').click();
-  await page.waitForTimeout(300);
-  await page.locator('#settingsBtn').click();
-  await page.waitForTimeout(300);
-  assert.equal(await page.locator('#app').getAttribute('data-state'), 'paused');
-  await page.locator('#settingsCloseBtn').click();
-  await page.waitForTimeout(300);
-  assert.equal(await page.locator('#app').getAttribute('data-state'), 'running');
-
-  await page.locator('#pinBtn').click();
-  await page.waitForTimeout(350);
-  assert.equal(await page.locator('#pinBtn').getAttribute('aria-pressed'), 'false');
-  assert.equal((await windowState(app)).alwaysOnTop, false);
-  await page.locator('#pinBtn').click();
-  await page.waitForTimeout(350);
-  assert.equal(await page.locator('#pinBtn').getAttribute('aria-pressed'), 'true');
-  assert.equal((await windowState(app)).alwaysOnTop, true);
+  assert.equal(await page.locator('#countdown').textContent(), '00:01');
+  const runningTotal = secondsFromClock(await page.locator('#totalTime').textContent());
+  assert.ok(runningTotal < 7800, 'total should count down while a module runs');
+  await screenshot(page, '03-counting.png');
 
   await page.locator('#toggleBtn').click();
   await page.waitForTimeout(250);
+  const pausedTotal = secondsFromClock(await page.locator('#totalTime').textContent());
+  await page.waitForTimeout(900);
+  assert.equal(
+    secondsFromClock(await page.locator('#totalTime').textContent()),
+    pausedTotal,
+    'total should freeze while paused',
+  );
+  await page.locator('#toggleBtn').click();
+  await page.waitForTimeout(1500);
+  const resumedTotal = secondsFromClock(await page.locator('#totalTime').textContent());
+  const resumedState = await page.locator('#app').getAttribute('data-state');
+  assert.equal(resumedState, 'running');
+  assert.ok(
+    resumedTotal < pausedTotal,
+    'total should keep counting after resume instead of resetting',
+  );
+
+  // 最后 30%：数字变红 + 背景逐渐变红
+  await setClockOffset(page, 45);
+  await page.waitForTimeout(450);
+  const urgent = await page.evaluate(() => {
+    const app = document.getElementById('app');
+    const clock = document.getElementById('countdown');
+    return {
+      urgent: app.classList.contains('is-urgent'),
+      alert: Number(getComputedStyle(app).getPropertyValue('--alert')),
+      clockColor: getComputedStyle(clock).color,
+    };
+  });
+  assert.equal(urgent.urgent, true);
+  assert.ok(urgent.alert > 0.15, `background alert level ${urgent.alert}`);
+  assert.notEqual(urgent.clockColor, 'rgb(64, 60, 54)');
+  await screenshot(page, '04-urgent.png');
+
+  // 超时后持续间断抖动，暂停后停止
+  await setClockOffset(page, 65);
+  await page.waitForTimeout(400);
+  assert.equal(
+    await page.locator('#app').evaluate((node) => node.classList.contains('is-over')),
+    true,
+  );
+  const basePosition = initialWindow.position;
+  let moved = false;
+  for (let index = 0; index < 30; index += 1) {
+    await page.waitForTimeout(150);
+    const position = await pagePosition(app);
+    if (
+      Math.abs(position[0] - basePosition[0]) +
+        Math.abs(position[1] - basePosition[1]) >
+      2
+    ) {
+      moved = true;
+    }
+  }
+  assert.equal(moved, true, 'over-limit timer should shake the window');
+  await screenshot(page, '05-over.png');
+
+  await page.locator('#toggleBtn').click();
+  await page.waitForTimeout(700);
+  assert.equal(await page.locator('#app').getAttribute('data-state'), 'paused');
+  const restoredPosition = await pagePosition(app);
+  assert.ok(
+    Math.abs(restoredPosition[0] - basePosition[0]) +
+      Math.abs(restoredPosition[1] - basePosition[1]) <=
+      2,
+    `window should return to its position after pause: ${restoredPosition}`,
+  );
+  assert.ok(
+    secondsFromClock(await page.locator('#totalTime').textContent()) > 0,
+    'total should not reset after pause',
+  );
+
+  // 总剩余只剩 30 分钟
   await page.locator('#resetBtn').click();
   await page.waitForTimeout(250);
-  assert.equal(await page.locator('#countdown').textContent(), '03:00');
-  assert.deepEqual(await chipTimes(page), ['03:00', '02:00', '02:00', '02:00', '02:00']);
-  assert.equal(await page.locator('#taskMeta').textContent(), '第 1 / 5 项');
-  assert.equal(await page.locator('#app').getAttribute('data-state'), 'idle');
-
-  await setTaskMinutes(page, [1, 2, 2, 2, 2], { sound: false });
-  await page.waitForTimeout(1900);
-  assert.equal(await page.locator('#countdown').textContent(), '01:00');
+  assert.equal(await page.locator('#totalTime').textContent(), '2:10:00');
+  await setClockOffset(page, 0);
+  await page.locator('#toggleBtn').click();
+  await page.waitForTimeout(300);
+  await setClockOffset(page, 100 * 60);
+  await page.waitForTimeout(550);
+  const warning = await page.evaluate(() => ({
+    visible: document.getElementById('warningBanner').classList.contains('show'),
+    text: document.getElementById('warningBanner').textContent.trim(),
+    total: document.getElementById('totalTime').textContent,
+    label: document.getElementById('totalLabel').textContent,
+  }));
+  assert.equal(warning.visible, true);
+  assert.match(warning.text, /考试还剩 30 分钟/);
+  assert.ok(secondsFromClock(warning.total) <= 30 * 60);
+  assert.ok(secondsFromClock(warning.total) >= 29 * 60);
+  assert.equal(warning.label, '考试剩余');
+  await screenshot(page, '06-warning.png');
   await page.locator('#toggleBtn').click();
   await page.waitForTimeout(250);
-  await page.evaluate(() => {
-    const realNow = Date.now.bind(Date);
-    Date.now = () => realNow() + 91000;
+
+  // 第 4 个模块拖到第 1 位：其余模块依次后移
+  await page.locator('#resetBtn').click();
+  await page.waitForTimeout(250);
+  const translationChip = page.locator('.module-chip[data-id="translation"]');
+  const barBox = await page.locator('.module-bar').boundingBox();
+  const chipBox = await translationChip.boundingBox();
+  await page.mouse.move(
+    chipBox.x + chipBox.width / 2,
+    chipBox.y + chipBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(barBox.x + 4, chipBox.y + chipBox.height / 2, {
+    steps: 18,
   });
+  await page.waitForTimeout(220);
+  assert.equal(await page.locator('.drag-ghost').count(), 1, 'dragged tile should float with the cursor');
+  await page.screenshot({
+    path: path.join(screenshotsDir, '07-dragging.png'),
+    omitBackground: true,
+  });
+  await page.mouse.up();
+  await page.waitForTimeout(450);
+  assert.deepEqual(await page.locator('.chip-name').allTextContents(), [
+    '翻译',
+    '写作',
+    '仔细',
+    '匹配',
+    '选词',
+  ]);
+  assert.equal(await page.locator('.drag-ghost').count(), 0);
+  const reordered = JSON.parse(
+    fs.readFileSync(path.join(testDataDir, 'settings.json'), 'utf8'),
+  );
+  assert.deepEqual(reordered.practiceOrder, [
+    'translation',
+    'writing',
+    'careful-reading',
+    'info-matching',
+    'banked-cloze',
+  ]);
+
+  // 总计时开关
+  await page.locator('#totalSwitch').click();
+  await page.waitForTimeout(350);
+  assert.equal(
+    await page.locator('#totalRow').evaluate((node) => node.classList.contains('hidden')),
+    true,
+  );
+  await page.locator('#totalSwitch').click();
+  await page.waitForTimeout(350);
+  assert.equal(
+    await page.locator('#totalRow').evaluate((node) => node.classList.contains('hidden')),
+    false,
+  );
+
+  // 考试模式：官方 130 分钟流程
+  await page.locator('#modeExam').click();
+  await page.waitForTimeout(450);
+  assert.equal(await page.locator('#app').getAttribute('data-mode'), 'exam');
+  assert.equal(await page.locator('#countdown').textContent(), '30:00');
+  assert.deepEqual(await page.locator('.chip-name').allTextContents(), EXAM_NAMES);
+  assert.equal(await page.locator('#totalTime').textContent(), '2:10:00');
+  await screenshot(page, '08-exam.png');
+
+  await setClockOffset(page, 0);
+  await page.locator('#toggleBtn').click();
+  await page.waitForTimeout(300);
+  await setClockOffset(page, 30 * 60 + 3);
   await page.waitForTimeout(500);
-  assert.equal(await page.locator('#app').getAttribute('data-state'), 'finished');
-  assert.equal(await page.locator('#countdown').textContent(), '00:00');
-  assert.match(await page.locator('#timerCaption').textContent(), /写作 · 时间到/);
-  assert.equal(await page.locator('#toggleBtn').getAttribute('aria-label'), '重新开始');
-  assert.equal((await chipTimes(page))[0], '00:00');
-  assert.equal((await chipTimes(page))[1], '02:00');
-  assert.equal(await page.locator('#totalTime').textContent(), '总剩余 08:00');
-  await page.screenshot({
-    path: path.join(screenshotsDir, '05-finished.png'),
-    omitBackground: true,
-  });
+  assert.match(await page.locator('#timerCaption').textContent(), /第 2\/5 部分 · 听力/);
+  assert.equal(await page.locator('.module-chip.active .chip-name').textContent(), '听力');
+  assert.ok(
+    secondsFromClock(await page.locator('#totalTime').textContent()) < 100 * 60,
+  );
 
   await page.locator('#toggleBtn').click();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(200);
+  const examPausedTotal = await page.locator('#totalTime').textContent();
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator('#totalTime').textContent(), examPausedTotal);
+  await page.locator('#toggleBtn').click();
+  await page.waitForTimeout(500);
+
+  await setClockOffset(page, 140 * 60);
+  await page.waitForTimeout(800);
+  const finished = await page.evaluate(() => ({
+    state: document.getElementById('app').dataset.state,
+    caption: document.getElementById('timerCaption').textContent,
+    total: document.getElementById('totalTime').textContent,
+    countdown: document.getElementById('countdown').textContent,
+    banner: document.getElementById('warningBanner').classList.contains('show'),
+  }));
+  assert.equal(finished.state, 'finished');
+  assert.equal(finished.caption, '考试结束');
+  assert.equal(finished.total, '00:00');
+  assert.equal(finished.countdown, '00:00');
+  assert.equal(finished.banner, false);
+  await screenshot(page, '09-finished.png');
+
+  await page.locator('#toggleBtn').click();
+  await page.waitForTimeout(500);
   assert.equal(await page.locator('#app').getAttribute('data-state'), 'running');
-  assert.equal(await page.locator('#countdown').textContent(), '01:00');
+  assert.equal(await page.locator('.module-chip.active .chip-name').textContent(), '写作');
+  assert.equal(await page.locator('#countdown').textContent(), '30:00');
   await page.locator('#toggleBtn').click();
   await page.waitForTimeout(200);
-  await page.locator('#resetBtn').click();
-  await page.waitForTimeout(200);
-  assert.equal(await page.locator('#app').getAttribute('data-state'), 'idle');
 
+  // 设置持久化
+  await openSettings(page);
+  await setSwitch(page, '#shakeSwitch', false);
+  await setSwitch(page, '#reddenSwitch', false);
+  await setSwitch(page, '#soundSwitch', false);
+  await page.locator('#minutes-translation').fill('7');
+  await saveSettings(page);
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(testDataDir, 'settings.json'), 'utf8')).taskMinutes[3],
+    7,
+  );
+  assert.deepEqual(pageErrors, []);
   await app.close();
-  await new Promise((resolve) => setTimeout(resolve, 600));
+  await new Promise((resolve) => setTimeout(resolve, 650));
 
-  ({ app, page } = await launchApp());
-  const restoredWindow = await windowState(app);
-  assert.equal(restoredWindow.alwaysOnTop, true);
-  assert.deepEqual(
-    { width: restoredWindow.contentBounds.width, height: restoredWindow.contentBounds.height },
-    { width: 288, height: 288 },
-  );
-  assert.equal(await page.locator('#countdown').textContent(), '01:00');
-  assert.equal(await page.locator('.q-chip').count(), 5);
-  assert.deepEqual(await chipTimes(page), ['01:00', '02:00', '02:00', '02:00', '02:00']);
-  assert.equal(await page.locator('#app').getAttribute('data-state'), 'idle');
-
-  await page.locator('#settingsBtn').click();
-  await page.waitForTimeout(250);
-  assert.deepEqual(
-    await Promise.all([0, 1, 2, 3, 4].map((index) =>
-      page.locator(`#taskInput-${index}`).inputValue())),
-    ['1', '2', '2', '2', '2'],
-  );
-  assert.equal(await page.locator('#topSwitch').getAttribute('aria-checked'), 'true');
+  ({ app, page, pageErrors } = await launchApp());
+  assert.equal(await page.locator('#app').getAttribute('data-mode'), 'exam');
+  assert.equal(await page.locator('#countdown').textContent(), '30:00');
+  await openSettings(page);
+  assert.equal(await page.locator('#minutes-translation').inputValue(), '7');
+  assert.equal(await page.locator('#shakeSwitch').getAttribute('aria-checked'), 'false');
+  assert.equal(await page.locator('#reddenSwitch').getAttribute('aria-checked'), 'false');
   assert.equal(await page.locator('#soundSwitch').getAttribute('aria-checked'), 'false');
-  await page.screenshot({
-    path: path.join(screenshotsDir, '06-persisted-settings.png'),
-    omitBackground: true,
-  });
+  assert.equal(await page.locator('#topSwitch').getAttribute('aria-checked'), 'true');
   await page.locator('#settingsCloseBtn').click();
+  await page.waitForTimeout(250);
 
-  await setTaskMinutes(page, [180, 180, 180, 180, 180], { sound: false });
-  await page.waitForTimeout(1900);
-  assert.equal(await page.locator('#countdown').textContent(), '180:00');
-  assert.equal(await page.locator('.q-chip').count(), 5);
-  assert.equal(await page.locator('#app').evaluate((node) => node.scrollTop), 0);
-  const layout = await page.evaluate(() => {
-    const footer = document.querySelector('.controls').getBoundingClientRect();
-    const header = document.querySelector('.titlebar').getBoundingClientRect();
-    return { footerBottom: footer.bottom, headerTop: header.top, height: innerHeight };
-  });
-  assert.ok(layout.headerTop >= 8, 'title bar should not be clipped');
-  assert.ok(layout.footerBottom <= layout.height - 8, 'footer should stay inside the card');
-  const chipOverflow = await page.evaluate(() =>
-    [...document.querySelectorAll('.q-chip')].some(
-      (node) => node.scrollWidth > node.clientWidth + 1,
-    ));
-  assert.equal(chipOverflow, false, 'task chips should not overflow');
-  await page.screenshot({
-    path: path.join(screenshotsDir, '07-max-settings.png'),
-    omitBackground: true,
-  });
+  await page.locator('#modePractice').click();
+  await page.waitForTimeout(450);
+  assert.deepEqual(await page.locator('.chip-name').allTextContents(), [
+    '翻译',
+    '写作',
+    '仔细',
+    '匹配',
+    '选词',
+  ]);
+  assert.deepEqual(pageErrors, []);
 
   await app.close();
   console.log('All UI checks passed.');
 }
 
-run().catch((error) => {
+run().catch(async (error) => {
   console.error(error);
+  try {
+    currentApp?.process().kill();
+  } catch {
+    /* ignore */
+  }
   process.exitCode = 1;
 });

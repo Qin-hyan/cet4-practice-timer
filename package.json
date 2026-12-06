@@ -1,15 +1,18 @@
 {
   "name": "cet4-reading-timer",
   "productName": "四级阅读计时器",
-  "version": "1.0.0",
-  "description": "A tiny always-on-top timer for CET-4 reading practice.",
+  "version": "1.1.0",
+  "description": "CET-4 exam mode and practice timer with per-module count-up, drag ordering and reminder effects.",
   "main": "main.js",
   "author": "",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
     "icons": "node scripts/make-icon.js",
-    "pack": "npm run icons && node scripts/pack.js"
+    "pack": "npm run icons && node scripts/pack.js",
+    "test": "node test/ui.test.js",
+    "test:alarm": "node test/alarm.test.js",
+    "test:packaged": "node test/packaged.test.js"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
