@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'"
+  >
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>四级阅读计时器</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-pin" viewBox="0 0 24 24">
+      <path d="M12 17v5"/>
+      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+    </symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24">
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+      <circle cx="12" cy="12" r="3"/>
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <path d="M6 6l12 12M18 6 6 18"/>
+    </symbol>
+    <symbol id="i-play" viewBox="0 0 24 24">
+      <path d="M7.5 4.4v15.2L20 12 7.5 4.4z"/>
+    </symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24">
+      <rect x="7" y="5" width="3.6" height="14" rx="1.2"/>
+      <rect x="13.4" y="5" width="3.6" height="14" rx="1.2"/>
+    </symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24">
+      <path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/>
+      <path d="M3 3v5h5"/>
+    </symbol>
+    <symbol id="i-next" viewBox="0 0 24 24">
+      <path d="M5 5l9 7-9 7V5z"/>
+      <path d="M19 5v14"/>
+    </symbol>
+  </svg>
+
+  <div class="app" id="app" data-state="idle">
+    <div class="ambient ambient-blue"></div>
+    <div class="ambient ambient-warm"></div>
+
+    <header class="titlebar">
+      <div class="brand">
+        <span class="status-dot"></span>
+        <span class="brand-name">四级阅读</span>
+        <span class="brand-tag">CET-4</span>
+      </div>
+      <div class="window-actions">
+        <button class="icon-btn pin-btn" id="pinBtn" type="button" aria-label="窗口置顶" aria-pressed="true" title="取消置顶">
+          <svg class="icon"><use href="#i-pin"></use></svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" type="button" aria-label="打开设置" title="设置">
+          <svg class="icon"><use href="#i-settings"></use></svg>
+        </button>
+        <button class="icon-btn close-btn" id="closeBtn" type="button" aria-label="关闭计时器" title="关闭">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="timer-panel">
+      <div class="timer-caption">
+        <span class="caption-dot"></span>
+        <span id="timerCaption">写作 · 限时</span>
+      </div>
+      <div class="countdown" id="countdown" role="timer" aria-live="off">30:00</div>
+      <div class="progress-track" aria-hidden="true">
+        <span class="progress-fill" id="progressFill"></span>
+      </div>
+      <div class="session-meta">
+        <span id="taskMeta">第 1 / 5 项</span>
+        <span class="meta-divider"></span>
+        <span id="totalTime">总剩余 1:25:00</span>
+      </div>
+      <div class="question-grid" id="taskGrid" aria-label="各题型剩余时间"></div>
+    </main>
+
+    <footer class="controls">
+      <button class="round-btn" id="resetBtn" type="button" aria-label="重置本轮" title="重置本轮 (R)">
+        <svg class="icon"><use href="#i-restart"></use></svg>
+      </button>
+      <button class="primary-btn" id="toggleBtn" type="button" aria-label="开始计时" title="开始 / 暂停 (S)">
+        <svg class="icon icon-fill"><use id="toggleIcon" href="#i-play"></use></svg>
+      </button>
+      <button class="round-btn" id="nextBtn" type="button" aria-label="下一题" title="下一题 (N)">
+        <svg class="icon"><use href="#i-next"></use></svg>
+      </button>
+    </footer>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <section class="settings" id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" aria-hidden="true">
+      <div class="settings-header">
+        <div>
+          <h2 id="settingsTitle">计时设置</h2>
+          <p>每项限时（分钟），改动会重置本轮</p>
+        </div>
+        <button class="icon-btn" id="settingsCloseBtn" type="button" aria-label="关闭设置" title="关闭设置">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+
+      <div class="task-settings" id="taskSettings" aria-label="各题型分钟数"></div>
+
+      <div class="switch-grid">
+        <div class="switch-row">
+          <span>窗口置顶</span>
+          <button class="switch" id="topSwitch" type="button" role="switch" aria-checked="true" aria-label="窗口置顶"></button>
+        </div>
+        <div class="switch-row">
+          <span>结束响铃</span>
+          <button class="switch" id="soundSwitch" type="button" role="switch" aria-checked="true" aria-label="结束响铃"></button>
+        </div>
+      </div>
+
+      <button class="save-btn" id="saveSettingsBtn" type="button">保存设置</button>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

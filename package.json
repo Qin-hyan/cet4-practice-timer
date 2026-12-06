@@ -1,0 +1,20 @@
+{
+  "name": "cet4-reading-timer",
+  "productName": "四级阅读计时器",
+  "version": "1.0.0",
+  "description": "A tiny always-on-top timer for CET-4 reading practice.",
+  "main": "main.js",
+  "author": "",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "icons": "node scripts/make-icon.js",
+    "pack": "npm run icons && node scripts/pack.js"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.6.0",
+    "playwright-core": "^1.65.2",
+    "sharp": "^0.35.6"
+  }
+}

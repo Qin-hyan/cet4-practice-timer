@@ -1,0 +1,47 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { _electron: electron } = require('playwright-core');
+
+const rootDir = path.resolve(__dirname, '..');
+const testDataDir = path.join(rootDir, '.alarm-test-data');
+
+(async () => {
+  fs.rmSync(testDataDir, { recursive: true, force: true });
+  const app = await electron.launch({
+    args: ['.'],
+    cwd: rootDir,
+    env: { ...process.env, CET4_TIMER_USER_DATA: testDataDir },
+  });
+  const page = await app.firstWindow();
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await page.waitForSelector('#countdown');
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    window.__oscillatorCount = 0;
+    const original = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function patchedCreateOscillator(...args) {
+      window.__oscillatorCount += 1;
+      return original.apply(this, args);
+    };
+  });
+  await page.locator('#toggleBtn').click();
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    const realNow = Date.now.bind(Date);
+    Date.now = () => realNow() + 31 * 60 * 1000;
+  });
+  await page.waitForTimeout(700);
+  assert.equal(await page.locator('#app').getAttribute('data-state'), 'finished');
+  const oscillators = await page.evaluate(() => window.__oscillatorCount);
+  assert.ok(oscillators >= 6, `expected alarm oscillators, got ${oscillators}`);
+  assert.deepEqual(pageErrors, []);
+  console.log('Alarm path checks passed with', oscillators, 'oscillators.');
+  await app.close();
+  fs.rmSync(testDataDir, { recursive: true, force: true });
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
