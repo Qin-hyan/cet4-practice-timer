@@ -3,20 +3,17 @@
   --paper: #f2eee5;
   --paper-hi: #faf7f0;
   --paper-lo: #e9e2d5;
-  --ink: #403c36;
-  --ink-soft: #6b655b;
-  --ink-muted: #948c7e;
-  --line: rgba(63, 59, 53, 0.11);
-  --line-strong: rgba(63, 59, 53, 0.2);
-  --sage: #7f9486;
-  --sage-deep: #617668;
-  --sage-soft: rgba(127, 148, 134, 0.16);
-  --rose: #b98a80;
-  --rose-soft: rgba(185, 138, 128, 0.15);
-  --amber: #bb8f5e;
-  --danger: #b25b4e;
-  --danger-deep: #9c4a3f;
-  --danger-soft: rgba(178, 91, 78, 0.14);
+  --ink: #211e1a;
+  --ink-soft: #4c463e;
+  --ink-muted: #8b8376;
+  --line: rgba(33, 30, 26, 0.12);
+  --line-strong: rgba(33, 30, 26, 0.24);
+  --accent: #211e1a;
+  --accent-deep: #3a342d;
+  --accent-soft: rgba(33, 30, 26, 0.07);
+  --danger: #b23a2e;
+  --danger-deep: #8d2a20;
+  --danger-soft: rgba(178, 58, 46, 0.12);
   --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --font-clock: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", sans-serif;
 }
@@ -60,7 +57,7 @@ button {
 button:focus-visible,
 input:focus-visible,
 .module-chip:focus-visible {
-  outline: 2px solid rgba(127, 148, 134, 0.7);
+  outline: 2px solid rgba(33, 30, 26, 0.7);
   outline-offset: 1px;
 }
 
@@ -89,8 +86,8 @@ button:active {
   overflow: clip;
   border-radius: 24px;
   background:
-    radial-gradient(125% 100% at 8% -12%, rgba(127, 148, 134, 0.2), transparent 46%),
-    radial-gradient(90% 90% at 108% 112%, rgba(185, 138, 128, 0.18), transparent 58%),
+    radial-gradient(125% 100% at 8% -12%, rgba(255, 255, 255, 0.68), transparent 46%),
+    radial-gradient(90% 90% at 108% 112%, rgba(178, 58, 46, 0.06), transparent 58%),
     linear-gradient(158deg, #faf7f0 0%, #f3efe6 52%, #ebe4d7 100%);
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.66),
@@ -126,7 +123,7 @@ button:active {
   left: -52px;
   width: 160px;
   height: 160px;
-  background: rgba(127, 148, 134, 0.22);
+  background: rgba(33, 30, 26, 0.05);
 }
 
 .ambient-rose {
@@ -134,7 +131,7 @@ button:active {
   bottom: -66px;
   width: 130px;
   height: 130px;
-  background: rgba(185, 138, 128, 0.18);
+  background: rgba(178, 58, 46, 0.04);
 }
 
 .urgency-layer {
@@ -142,10 +139,8 @@ button:active {
   z-index: 1;
   inset: 0;
   border-radius: inherit;
-  background:
-    radial-gradient(115% 100% at 50% 118%, rgba(196, 96, 79, 0.88), rgba(196, 96, 79, 0.3) 46%, transparent 74%),
-    radial-gradient(80% 70% at 0% 0%, rgba(196, 96, 79, 0.28), transparent 62%);
-  opacity: calc(var(--alert, 0) * 0.58);
+  background: var(--danger);
+  opacity: calc(var(--alert, 0) * 0.34);
   pointer-events: none;
   transition: opacity 0.22s linear;
 }
@@ -179,8 +174,8 @@ button:active {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--sage);
-  box-shadow: 0 0 0 3px rgba(127, 148, 134, 0.14), 0 0 9px rgba(127, 148, 134, 0.55);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(33, 30, 26, 0.14), 0 0 9px rgba(33, 30, 26, 0.55);
   transition: background 0.25s ease, box-shadow 0.25s ease;
 }
 
@@ -230,13 +225,13 @@ button:active {
 }
 
 .pin-btn[aria-pressed="true"] {
-  background: var(--sage-soft);
-  color: var(--sage-deep);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
 }
 
 .pin-btn[aria-pressed="true"]:hover {
-  background: rgba(127, 148, 134, 0.26);
-  color: var(--sage-deep);
+  background: rgba(33, 30, 26, 0.26);
+  color: var(--accent-deep);
 }
 
 .close-btn:hover {
@@ -294,7 +289,7 @@ button:active {
 .mode-tab.active {
   background: rgba(255, 255, 255, 0.92);
   box-shadow: 0 1px 4px rgba(74, 66, 55, 0.14);
-  color: var(--sage-deep);
+  color: var(--accent-deep);
   font-weight: 650;
 }
 
@@ -325,14 +320,14 @@ button:active {
 }
 
 .mini-toggle[aria-checked="true"] {
-  border-color: rgba(127, 148, 134, 0.42);
-  background: var(--sage-soft);
-  color: var(--sage-deep);
+  border-color: rgba(33, 30, 26, 0.42);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
 }
 
 .mini-toggle[aria-checked="true"] .mini-dot {
-  background: var(--sage);
-  box-shadow: 0 0 0 2px rgba(127, 148, 134, 0.16);
+  background: var(--accent);
+  box-shadow: 0 0 0 2px rgba(33, 30, 26, 0.16);
 }
 
 .total-row {
@@ -376,7 +371,7 @@ button:active {
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #93a89a, #b3c4b8);
+  background: linear-gradient(90deg, #3a342d, #6f675c);
   transition: width 0.3s linear, background 0.3s ease;
 }
 
@@ -458,7 +453,7 @@ button:active {
 }
 
 .app[data-state="paused"] .timer-caption {
-  color: var(--amber);
+  color: var(--ink-soft);
 }
 
 .app[data-state="finished"] .timer-caption {
@@ -536,12 +531,12 @@ button:active {
   width: 0;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #8ea394, #b4c6b9);
+  background: linear-gradient(90deg, #3a342d, #6f675c);
   transition: width 0.24s linear, background 0.3s ease;
 }
 
 .progress-fill.is-low {
-  background: linear-gradient(90deg, #c9a06d, #d8b284);
+  background: linear-gradient(90deg, #b23a2e, #c66557);
 }
 
 .progress-fill.is-critical {
@@ -574,10 +569,10 @@ button:active {
   display: flex;
   align-items: center;
   padding: 2px 7px;
-  border: 1px solid rgba(127, 148, 134, 0.38);
+  border: 1px solid rgba(33, 30, 26, 0.38);
   border-radius: 6px;
-  background: var(--sage-soft);
-  color: var(--sage-deep);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
   font-size: 8.5px;
   font-weight: 600;
   line-height: 12px;
@@ -586,7 +581,7 @@ button:active {
 }
 
 .flow-btn:hover {
-  background: rgba(127, 148, 134, 0.26);
+  background: rgba(33, 30, 26, 0.26);
 }
 
 .flow-btn:disabled {
@@ -639,7 +634,7 @@ button:active {
 }
 
 .module-chip.active {
-  border-color: rgba(127, 148, 134, 0.62);
+  border-color: rgba(33, 30, 26, 0.62);
   background: linear-gradient(180deg, #eef2ec, #e1e9e1);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.9),
@@ -648,8 +643,8 @@ button:active {
 
 .module-chip.dragging {
   border-style: dashed;
-  border-color: rgba(127, 148, 134, 0.55);
-  background: rgba(127, 148, 134, 0.09);
+  border-color: rgba(33, 30, 26, 0.55);
+  background: rgba(33, 30, 26, 0.09);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   cursor: grabbing;
 }
@@ -663,7 +658,7 @@ button:active {
   z-index: 100;
   margin: 0;
   border-style: solid;
-  border-color: rgba(127, 148, 134, 0.7);
+  border-color: rgba(33, 30, 26, 0.7);
   background: linear-gradient(180deg, #fbf8f1, #f4efe5);
   box-shadow:
     0 14px 26px -10px rgba(74, 66, 55, 0.55),
@@ -698,11 +693,11 @@ button:active {
 }
 
 .module-chip.active .chip-name {
-  color: var(--sage-deep);
+  color: var(--accent-deep);
 }
 
 .module-chip.active .chip-time {
-  color: var(--sage-deep);
+  color: var(--accent-deep);
 }
 
 .module-chip.urgent .chip-time {
@@ -783,12 +778,12 @@ button:active {
   height: 48px;
   place-items: center;
   border-radius: 50%;
-  background: linear-gradient(145deg, #97ab9b 0%, #7b9182 52%, #687c70 100%);
+  background: linear-gradient(145deg, #3b352e 0%, #26221d 52%, #151310 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.42),
     inset 0 -1px 0 rgba(56, 70, 60, 0.24),
     0 9px 20px -8px rgba(97, 118, 104, 0.9),
-    0 0 0 4px rgba(127, 148, 134, 0.1);
+    0 0 0 4px rgba(33, 30, 26, 0.1);
   color: #ffffff;
   transition:
     filter 0.16s ease,
@@ -801,7 +796,7 @@ button:active {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.46),
     0 11px 24px -8px rgba(97, 118, 104, 0.98),
-    0 0 0 5px rgba(127, 148, 134, 0.12);
+    0 0 0 5px rgba(33, 30, 26, 0.12);
   transform: translateY(-1px);
 }
 
@@ -885,7 +880,7 @@ button:active {
   overflow-y: auto;
   border-radius: inherit;
   background:
-    radial-gradient(110% 90% at 8% 0%, rgba(127, 148, 134, 0.16), transparent 44%),
+    radial-gradient(110% 90% at 8% 0%, rgba(33, 30, 26, 0.16), transparent 44%),
     linear-gradient(160deg, rgba(250, 247, 240, 0.988), rgba(238, 232, 220, 0.997));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7);
   opacity: 0;
@@ -1095,8 +1090,8 @@ button:active {
 }
 
 .switch[aria-checked="true"] {
-  background: rgba(127, 148, 134, 0.82);
-  box-shadow: 0 0 12px -4px rgba(127, 148, 134, 0.6);
+  background: rgba(33, 30, 26, 0.82);
+  box-shadow: 0 0 12px -4px rgba(33, 30, 26, 0.6);
 }
 
 .switch[aria-checked="true"]::after {
@@ -1141,11 +1136,11 @@ button:active {
   0%,
   100% {
     opacity: 1;
-    box-shadow: 0 0 0 3px rgba(127, 148, 134, 0.14), 0 0 9px rgba(127, 148, 134, 0.55);
+    box-shadow: 0 0 0 3px rgba(33, 30, 26, 0.14), 0 0 9px rgba(33, 30, 26, 0.55);
   }
   50% {
     opacity: 0.6;
-    box-shadow: 0 0 0 4px rgba(127, 148, 134, 0.07), 0 0 14px rgba(127, 148, 134, 0.35);
+    box-shadow: 0 0 0 4px rgba(33, 30, 26, 0.07), 0 0 14px rgba(33, 30, 26, 0.35);
   }
 }
 
