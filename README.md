@@ -4,6 +4,38 @@
 
 **当前版本：v1.0.0**
 
+## 界面预览
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/practice.png" width="360" alt="练习模式"></td>
+    <td><img src="docs/screenshots/focus.png" width="360" alt="专注视图"></td>
+  </tr>
+  <tr>
+    <td align="center">练习模式：四项正计时、拖动排序、总计时开关</td>
+    <td align="center">开始计时后的专注视图</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/reading-settings.png" width="360" alt="阅读精练设置"></td>
+    <td><img src="docs/screenshots/reading-midpoint.png" width="360" alt="换篇提醒"></td>
+  </tr>
+  <tr>
+    <td align="center">阅读精练设置：超时长红字与翻译时间提示</td>
+    <td align="center">仔细阅读 10 分钟换篇提醒</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/simulation.png" width="360" alt="考场模拟"></td>
+    <td><img src="docs/screenshots/simulation-glass.png" width="360" alt="考场模拟发卷提示"></td>
+  </tr>
+  <tr>
+    <td align="center">考场模拟：8:55—11:20，各段开始时间</td>
+    <td align="center">玻璃模糊 + 5 秒考场提示</td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/guide.png" width="360" alt="首次使用引导"><br>首次进入每个模式时的分步高亮引导</td>
+  </tr>
+</table>
+
 ## 下载与安装
 
 在 [Releases](../../releases) 下载 `CET4-Practice-Timer-win32-x64.zip`，解压到任意盘符或目录即可使用，无需安装。首次运行会生成使用引导。
