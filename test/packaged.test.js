@@ -72,6 +72,23 @@ async function launch() {
     ['写作', '听力', '收卡', '阅读', '翻译'],
   );
 
+  await page.locator('#modeReading').click();
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('#totalTime').textContent(), '40:00');
+  assert.equal(await page.locator('#totalLabel').textContent(), '阅读剩余');
+  assert.deepEqual(
+    await page.locator('.chip-name').allTextContents(),
+    ['仔细', '长篇', '选词'],
+  );
+  await page.locator('#settingsBtn').click();
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator('#minutes-combined').inputValue(), '20');
+  await page.locator('#settingsCloseBtn').click();
+  await page.waitForTimeout(200);
+
+  await page.locator('#modeExam').click();
+  await page.waitForTimeout(350);
+
   await app.close();
   await new Promise((resolve) => setTimeout(resolve, 600));
 
