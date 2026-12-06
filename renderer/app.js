@@ -16,13 +16,6 @@ const PRACTICE_TASKS = Object.freeze([
     hint: '边听边涂答题卡，听力结束即收卡',
   }),
   Object.freeze({
-    id: 'collect',
-    name: '收答题卡一',
-    short: '收卡',
-    defaultMin: 5,
-    hint: '停止作答，等待监考收答题卡一',
-  }),
-  Object.freeze({
     id: 'reading',
     name: '阅读理解',
     short: '阅读',
@@ -86,12 +79,119 @@ const EXAM_PHASES = Object.freeze([
 ]);
 
 const EXAM_TOTAL_MINUTES = 130;
+const SIM_START_SECONDS = 8 * 3600 + 55 * 60;
+const SIM_TOTAL_MS = 8700 * 1000;
+const SIM_PHASES = Object.freeze([
+  Object.freeze({
+    id: 'waiting',
+    name: '候考',
+    short: '候考',
+    hint: '收到卷子，先浏览试题',
+    startMs: 0,
+    durationMs: 300 * 1000,
+  }),
+  Object.freeze({
+    id: 'writing',
+    name: '写作',
+    short: '写作',
+    hint: '9:00—9:40 写作',
+    startMs: 300 * 1000,
+    durationMs: 2400 * 1000,
+  }),
+  Object.freeze({
+    id: 'listening',
+    name: '听力',
+    short: '听力',
+    hint: '9:40—10:05 听力',
+    startMs: 2700 * 1000,
+    durationMs: 1500 * 1000,
+  }),
+  Object.freeze({
+    id: 'collect',
+    name: '收答题卡一',
+    short: '收卡',
+    hint: '10:05—10:10 收卷',
+    startMs: 4200 * 1000,
+    durationMs: 300 * 1000,
+  }),
+  Object.freeze({
+    id: 'reading',
+    name: '阅读理解',
+    short: '阅读',
+    hint: '10:10—10:50 阅读',
+    startMs: 4500 * 1000,
+    durationMs: 2400 * 1000,
+  }),
+  Object.freeze({
+    id: 'translation',
+    name: '翻译',
+    short: '翻译',
+    hint: '10:50—11:20 翻译',
+    startMs: 6900 * 1000,
+    durationMs: 1800 * 1000,
+  }),
+]);
+const SIM_EVENTS = Object.freeze([
+  Object.freeze({
+    at: 0,
+    type: 'intro',
+    text: '你收到了卷子，请不要动笔，先浏览试题，听到象征考试开始的铃声，再开始动笔。',
+  }),
+  Object.freeze({ at: 300 * 1000, type: 'bell' }),
+  Object.freeze({
+    at: 2400 * 1000,
+    type: 'warning',
+    text: '还有五分钟开始听力',
+  }),
+  Object.freeze({
+    at: 2700 * 1000,
+    type: 'listening',
+    text: '请开始做听力',
+  }),
+  Object.freeze({
+    at: 4200 * 1000,
+    type: 'collect',
+    text: '现在请开始浏览阅读部分，不要动笔',
+  }),
+  Object.freeze({
+    at: 4500 * 1000,
+    type: 'reading',
+    text: '请开始做阅读',
+  }),
+  Object.freeze({
+    at: 6900 * 1000,
+    type: 'translation',
+    text: '请开始做翻译',
+  }),
+  Object.freeze({
+    at: 7800 * 1000,
+    type: 'warning',
+    text: '距离考试结束还有 15 分钟',
+  }),
+  Object.freeze({
+    at: 8400 * 1000,
+    type: 'warning',
+    text: '最后 5 分钟，请检查答题卡填涂',
+  }),
+  Object.freeze({ at: 8700 * 1000, type: 'finish' }),
+]);
 const READING_DEFAULT_MINUTES = Object.freeze({
   combined: 20,
   single1: 10,
   single2: 10,
   long: 15,
   vocab: 5,
+});
+const READING_IDS = Object.freeze([
+  'careful',
+  'careful-1',
+  'careful-2',
+  'long',
+  'vocab',
+]);
+const READING_DEFAULT_ORDER = Object.freeze({
+  combined: Object.freeze(['careful', 'long', 'vocab']),
+  split: Object.freeze(['careful-1', 'careful-2', 'long', 'vocab']),
 });
 const READING_BUDGET_MINUTES = 40;
 const TRANSLATION_TOTAL_MINUTES = 30;
@@ -107,9 +207,15 @@ const DEFAULT_SETTINGS = Object.freeze({
   practiceOrder: [...TASK_IDS],
   practiceTotalEnabled: true,
   readingMinutes: { ...READING_DEFAULT_MINUTES },
+  readingOrder: {
+    combined: [...READING_DEFAULT_ORDER.combined],
+    split: [...READING_DEFAULT_ORDER.split],
+  },
   readingSplit: false,
   readingMidpointEnabled: true,
   readingOverWarningSuppressed: false,
+  examSimulation: false,
+  seenGuides: { exam: false, practice: false, reading: false },
   alwaysOnTop: true,
   soundEnabled: true,
   shakeEnabled: true,
@@ -141,6 +247,13 @@ const fallbackApi = {
   async stopFlash() {},
   async startShake() {},
   async stopShake() {},
+  async shakePulse() {},
+  async getDataInfo() {
+    return { dataDir: '浏览器预览模式（无本地数据目录）', locked: true };
+  },
+  async chooseDataPath() {
+    return null;
+  },
 };
 
 const api = window.timerAPI || fallbackApi;
@@ -160,7 +273,10 @@ const els = {
   modeExam: document.getElementById('modeExam'),
   modePractice: document.getElementById('modePractice'),
   modeReading: document.getElementById('modeReading'),
+  totalToggleWrap: document.getElementById('totalToggleWrap'),
+  simToggleWrap: document.getElementById('simToggleWrap'),
   totalSwitch: document.getElementById('totalSwitch'),
+  simSwitch: document.getElementById('simSwitch'),
   moduleBar: document.getElementById('moduleBar'),
   moduleHint: document.getElementById('moduleHint'),
   flowBtn: document.getElementById('flowBtn'),
@@ -188,6 +304,18 @@ const els = {
   midpointSettingLabel: document.getElementById('midpointSettingLabel'),
   midpointSwitch: document.getElementById('midpointSwitch'),
   restoreReadingWarning: document.getElementById('restoreReadingWarning'),
+  dataPathBtn: document.getElementById('dataPathBtn'),
+  dataPathText: document.getElementById('dataPathText'),
+  glassOverlay: document.getElementById('glassOverlay'),
+  glassMessage: document.getElementById('glassMessage'),
+  guideOverlay: document.getElementById('guideOverlay'),
+  guideHole: document.getElementById('guideHole'),
+  guideCard: document.getElementById('guideCard'),
+  guideStep: document.getElementById('guideStep'),
+  guideTitle: document.getElementById('guideTitle'),
+  guideText: document.getElementById('guideText'),
+  guideSkip: document.getElementById('guideSkip'),
+  guideNext: document.getElementById('guideNext'),
   midpointNotice: document.getElementById('midpointNotice'),
   midpointClose: document.getElementById('midpointClose'),
   midpointText: document.getElementById('midpointText'),
@@ -222,10 +350,81 @@ let pendingReadingForced = false;
 let settingsOpen = false;
 let resumeAfterSettings = false;
 let toastTimer = null;
+let glassTimer = null;
 let audioContext = null;
 let dragState = null;
 let suppressClickUntil = 0;
 let persistentShakeActive = false;
+let guideState = null;
+
+const GUIDES = Object.freeze({
+  practice: Object.freeze([
+    Object.freeze({
+      selector: '.mode-tabs',
+      title: '三种计时模式',
+      text: '考试模式、练习模式、阅读精练可随时切换。先去练习模式熟悉一下？',
+    }),
+    Object.freeze({
+      selector: '#totalToggleWrap',
+      title: '总计时可以关',
+      text: '练习模式右上角的「总计时」是一个开关；关掉后不再显示总剩余和 30 分钟提醒。',
+    }),
+    Object.freeze({
+      selector: '.module-bar',
+      title: '拖动排序，点击先做',
+      text: '按住模块可拖动排序，越靠左越先进入全流程；点击某个模块可以先单独计时它。',
+    }),
+    Object.freeze({
+      selector: '#toggleBtn',
+      title: '开始后会进入专注视图',
+      text: '点开始后时间会平滑放大，其他内容收起；暂停后恢复完整界面。',
+    }),
+  ]),
+  exam: Object.freeze([
+    Object.freeze({
+      selector: '.mode-tabs',
+      title: '考试模式',
+      text: '完整 130 分钟四级流程，按部分自动推进。',
+    }),
+    Object.freeze({
+      selector: '#simToggleWrap',
+      title: '考场模拟版',
+      text: '打开「考场模拟」会从 8:55 模拟到 11:20，包含发卷、收卷、换段和最后 15/5 分钟提醒。',
+    }),
+    Object.freeze({
+      selector: '.module-bar',
+      title: '五个部分',
+      text: '写作、听力、收答题卡一、阅读、翻译；上方显示整场总剩余。',
+    }),
+    Object.freeze({
+      selector: '#toggleBtn',
+      title: '开始考试',
+      text: '开始后进入专注视图，时间放大；暂停可回到完整界面。',
+    }),
+  ]),
+  reading: Object.freeze([
+    Object.freeze({
+      selector: '.mode-tabs',
+      title: '阅读精练',
+      text: '40 分钟阅读预算：仔细阅读 20 + 长篇 15 + 选词 5。',
+    }),
+    Object.freeze({
+      selector: '.module-bar',
+      title: '可以拖动排序',
+      text: '和练习模式一样，按住模块拖动即可调整顺序，点击可先做某一项。',
+    }),
+    Object.freeze({
+      selector: '#totalRow',
+      title: '阅读剩余',
+      text: '顶部显示整个阅读精练的剩余时间；仔细阅读到一半会提醒换篇。',
+    }),
+    Object.freeze({
+      selector: '#toggleBtn',
+      title: '开始阅读',
+      text: '开始后进入专注视图；设置里可以改成两篇单篇分别计时。',
+    }),
+  ]),
+});
 
 function cloneSettings(source) {
   return {
@@ -233,6 +432,11 @@ function cloneSettings(source) {
     taskMinutes: [...source.taskMinutes],
     practiceOrder: [...source.practiceOrder],
     readingMinutes: { ...source.readingMinutes },
+    readingOrder: {
+      combined: [...source.readingOrder.combined],
+      split: [...source.readingOrder.split],
+    },
+    seenGuides: { ...source.seenGuides },
   };
 }
 
@@ -315,6 +519,51 @@ function sanitizeReadingMinutes(raw) {
   };
 }
 
+function sanitizeOrderList(input, allowedIds, fallback) {
+  const order = [];
+  const seen = new Set();
+  if (Array.isArray(input)) {
+    input.forEach((id) => {
+      if (allowedIds.includes(id) && !seen.has(id)) {
+        seen.add(id);
+        order.push(id);
+      }
+    });
+  }
+  fallback.forEach((id) => {
+    if (!seen.has(id)) {
+      seen.add(id);
+      order.push(id);
+    }
+  });
+  return order;
+}
+
+function sanitizeReadingOrder(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  return {
+    combined: sanitizeOrderList(
+      source.combined,
+      ['careful', 'long', 'vocab'],
+      READING_DEFAULT_ORDER.combined,
+    ),
+    split: sanitizeOrderList(
+      source.split,
+      ['careful-1', 'careful-2', 'long', 'vocab'],
+      READING_DEFAULT_ORDER.split,
+    ),
+  };
+}
+
+function sanitizeSeenGuides(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  return {
+    exam: source.exam === true,
+    practice: source.practice === true,
+    reading: source.reading === true,
+  };
+}
+
 function sanitizeSettings(raw = {}) {
   const orderValid = isValidPracticeOrder(raw.practiceOrder);
   return {
@@ -329,6 +578,7 @@ function sanitizeSettings(raw = {}) {
         ? raw.practiceTotalEnabled
         : DEFAULT_SETTINGS.practiceTotalEnabled,
     readingMinutes: sanitizeReadingMinutes(raw.readingMinutes),
+    readingOrder: sanitizeReadingOrder(raw.readingOrder),
     readingSplit:
       typeof raw.readingSplit === 'boolean'
         ? raw.readingSplit
@@ -341,6 +591,11 @@ function sanitizeSettings(raw = {}) {
       typeof raw.readingOverWarningSuppressed === 'boolean'
         ? raw.readingOverWarningSuppressed
         : DEFAULT_SETTINGS.readingOverWarningSuppressed,
+    examSimulation:
+      typeof raw.examSimulation === 'boolean'
+        ? raw.examSimulation
+        : DEFAULT_SETTINGS.examSimulation,
+    seenGuides: sanitizeSeenGuides(raw.seenGuides),
     alwaysOnTop:
       typeof raw.alwaysOnTop === 'boolean'
         ? raw.alwaysOnTop
@@ -362,10 +617,10 @@ function sanitizeSettings(raw = {}) {
 
 function createReadingModules() {
   const minutes = settings.readingMinutes;
-  const modules = [];
+  const modules = new Map();
 
   if (settings.readingSplit) {
-    modules.push({
+    modules.set('careful-1', {
       id: 'careful-1',
       name: '仔细阅读 第1篇',
       short: '仔细1',
@@ -373,7 +628,7 @@ function createReadingModules() {
       durationMs: minutes.single1 * 60 * 1000,
       midpointMs: 0,
     });
-    modules.push({
+    modules.set('careful-2', {
       id: 'careful-2',
       name: '仔细阅读 第2篇',
       short: '仔细2',
@@ -383,7 +638,7 @@ function createReadingModules() {
     });
   } else {
     const durationMs = minutes.combined * 60 * 1000;
-    modules.push({
+    modules.set('careful', {
       id: 'careful',
       name: '仔细阅读（两篇）',
       short: '仔细',
@@ -393,7 +648,7 @@ function createReadingModules() {
     });
   }
 
-  modules.push({
+  modules.set('long', {
     id: 'long',
     name: '长篇阅读',
     short: '长篇',
@@ -401,7 +656,7 @@ function createReadingModules() {
     durationMs: minutes.long * 60 * 1000,
     midpointMs: 0,
   });
-  modules.push({
+  modules.set('vocab', {
     id: 'vocab',
     name: '选词填空',
     short: '选词',
@@ -410,17 +665,54 @@ function createReadingModules() {
     midpointMs: 0,
   });
 
-  return modules.map((module) => ({
-    ...module,
+  const variant = settings.readingSplit ? 'split' : 'combined';
+  const order = settings.readingOrder[variant];
+
+  return order
+    .map((id) => modules.get(id))
+    .filter(Boolean)
+    .map((module) => ({
+      ...module,
+      elapsedMs: 0,
+      alertFired: false,
+      midpointShown: false,
+    }));
+}
+
+function createSimulationSession() {
+  const modules = SIM_PHASES.map((phase) => ({
+    ...phase,
     elapsedMs: 0,
     alertFired: false,
-    midpointShown: false,
   }));
+
+  return {
+    mode: 'exam',
+    simulation: true,
+    modules,
+    activeIndex: 0,
+    running: false,
+    finished: false,
+    flow: false,
+    lastTick: 0,
+    totalMs: SIM_TOTAL_MS,
+    totalRemainingMs: SIM_TOTAL_MS,
+    warned30: false,
+    simElapsedMs: 0,
+    simEventIndex: 0,
+    simNote: '',
+    introFired: false,
+  };
 }
 
 function createSession(mode) {
   const isExam = mode === 'exam';
   const isReading = mode === 'reading';
+
+  if (isExam && settings.examSimulation) {
+    return createSimulationSession();
+  }
+
   const definitions = isExam ? EXAM_PHASES : PRACTICE_TASKS;
   const definitionById = new Map(definitions.map((item) => [item.id, item]));
   const minutesById = new Map();
@@ -491,6 +783,7 @@ function totalVisible() {
 function sessionState() {
   if (session.finished) return 'finished';
   if (session.running) return 'running';
+  if (session.simulation && session.simElapsedMs > 0) return 'paused';
   if (session.modules.some((module) => module.elapsedMs > 0)) return 'paused';
   return 'idle';
 }
@@ -516,6 +809,21 @@ function formatCountdown(ms) {
 
 function formatTotal(ms) {
   return formatCountdown(ms);
+}
+
+function formatWallClock(totalSeconds) {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3600) % 24;
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainder = seconds % 60;
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
+}
+
+function formatWallShort(totalSeconds) {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3600) % 24;
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${hours}:${String(minutes).padStart(2, '0')}`;
 }
 
 function showToast(message, duration = 1800) {
@@ -693,11 +1001,137 @@ function advanceFlow() {
   return true;
 }
 
+function showGlass(text, durationMs = 5600) {
+  clearTimeout(glassTimer);
+  els.glassMessage.textContent = text;
+  els.glassOverlay.classList.add('show');
+  els.glassOverlay.setAttribute('aria-hidden', 'false');
+  glassTimer = setTimeout(() => {
+    hideGlass();
+  }, durationMs);
+}
+
+function hideGlass() {
+  clearTimeout(glassTimer);
+  glassTimer = null;
+  els.glassOverlay.classList.remove('show');
+  els.glassOverlay.setAttribute('aria-hidden', 'true');
+}
+
+function shakeTwice() {
+  api.shakePulse().catch(() => {});
+  setTimeout(() => {
+    api.shakePulse().catch(() => {});
+  }, 420);
+}
+
+function updateSimulationPhase() {
+  let index = 0;
+  SIM_PHASES.forEach((phase, phaseIndex) => {
+    if (session.simElapsedMs >= phase.startMs) index = phaseIndex;
+  });
+  session.activeIndex = index;
+}
+
+function fireSimulationEvent(event) {
+  if (!session || !session.simulation) return;
+
+  switch (event.type) {
+    case 'intro':
+      showGlass(event.text, 5600);
+      break;
+    case 'bell':
+      if (settings.soundEnabled) playAlarm();
+      break;
+    case 'warning':
+      if (settings.soundEnabled) playWarning();
+      showGlass(event.text, 5600);
+      break;
+    case 'listening':
+      if (settings.soundEnabled) playAlarm();
+      if (settings.shakeEnabled) shakeTwice();
+      showGlass(event.text, 1800);
+      break;
+    case 'collect':
+      session.simNote = event.text;
+      if (settings.soundEnabled) playAlarm();
+      if (settings.shakeEnabled) shakeTwice();
+      showGlass(event.text, 5600);
+      break;
+    case 'reading':
+      session.simNote = '';
+      if (settings.soundEnabled) playWarning();
+      showGlass(event.text, 5600);
+      break;
+    case 'translation':
+      session.simNote = '';
+      if (settings.soundEnabled) playWarning();
+      showGlass(event.text, 5600);
+      break;
+    case 'finish':
+      finishSimulation();
+      break;
+    default:
+      break;
+  }
+}
+
+function applySimulationDelta(delta) {
+  if (!session || !session.simulation) return;
+
+  const previous = session.simElapsedMs;
+  session.simElapsedMs = Math.min(
+    SIM_TOTAL_MS,
+    session.simElapsedMs + delta,
+  );
+
+  while (session.simEventIndex < SIM_EVENTS.length) {
+    const event = SIM_EVENTS[session.simEventIndex];
+    if (event.at > session.simElapsedMs) break;
+    session.simEventIndex += 1;
+    fireSimulationEvent(event);
+    if (session.finished) break;
+  }
+
+  updateSimulationPhase();
+
+  if (session.simElapsedMs >= SIM_TOTAL_MS && !session.finished) {
+    finishSimulation();
+  }
+}
+
+function finishSimulation() {
+  if (!session || !session.simulation || session.finished) return;
+  session.simElapsedMs = SIM_TOTAL_MS;
+  session.totalRemainingMs = 0;
+  updateSimulationPhase();
+  session.running = false;
+  session.finished = true;
+  session.lastTick = 0;
+  session.simNote = '';
+  hideGlass();
+  if (settings.soundEnabled) playAlarm();
+  if (settings.shakeEnabled) shakeTwice();
+  showToast('考试结束', 5200);
+}
+
+function maybeStartSimulationIntro() {
+  if (!session || !session.simulation || session.introFired) return;
+  session.introFired = true;
+  session.simEventIndex = 1;
+  fireSimulationEvent(SIM_EVENTS[0]);
+}
+
 function applyDelta(delta) {
   if (!session || !session.running) return;
 
   let remaining = Math.max(0, delta);
   if (remaining <= 0) return;
+
+  if (session.simulation) {
+    applySimulationDelta(remaining);
+    return;
+  }
 
   if (session.mode === 'exam') {
     while (remaining > 0 && session.running && !session.finished) {
@@ -774,11 +1208,13 @@ function renderModeTabs() {
     element.classList.toggle('active', mode === value);
     element.setAttribute('aria-selected', String(mode === value));
   });
-  els.totalSwitch.classList.toggle('hidden', !isPractice);
+  els.totalToggleWrap.classList.toggle('hidden', !isPractice);
   els.totalSwitch.setAttribute(
     'aria-checked',
     String(settings.practiceTotalEnabled),
   );
+  els.simToggleWrap.classList.toggle('hidden', mode !== 'exam');
+  els.simSwitch.setAttribute('aria-checked', String(settings.examSimulation));
   els.flowBtn.classList.toggle('hidden', mode === 'exam');
 }
 
@@ -835,32 +1271,83 @@ function renderChips(state) {
   });
 }
 
+function renderSimulationChips() {
+  session.modules.forEach((phase, index) => {
+    const chip = chipEls.get(phase.id);
+    if (!chip) return;
+
+    const end = phase.startMs + phase.durationMs;
+    const done = session.simElapsedMs >= end;
+    const active = index === session.activeIndex;
+    const startClock = formatWallShort(
+      SIM_START_SECONDS + phase.startMs / 1000,
+    );
+
+    chip.time.textContent = startClock;
+    chip.button.classList.toggle('active', active);
+    chip.button.classList.toggle('done', done);
+    chip.button.classList.remove('over', 'urgent');
+    chip.button.setAttribute('aria-pressed', String(active));
+    chip.button.setAttribute(
+      'aria-label',
+      `${phase.name}，${startClock} 开始${active ? '，当前部分' : ''}${done ? '，已结束' : ''}`,
+    );
+  });
+}
+
 function render() {
   if (!session) return;
 
+  const sim = session.simulation === true;
   const module = activeModule();
   const state = sessionState();
-  const ratio = module.durationMs > 0 ? module.elapsedMs / module.durationMs : 0;
-  const over = module.elapsedMs >= module.durationMs;
-  const urgent = settings.reddenEnabled && ratio >= RED_START;
-  const alertLevel = settings.reddenEnabled
+  const simElapsed = sim ? session.simElapsedMs : 0;
+  const phaseRemaining = sim
+    ? Math.max(
+        0,
+        module.startMs + module.durationMs - session.simElapsedMs,
+      )
+    : 0;
+  let ratio =
+    module.durationMs > 0 ? module.elapsedMs / module.durationMs : 0;
+  let over = module.elapsedMs >= module.durationMs;
+  let urgent = settings.reddenEnabled && ratio >= RED_START;
+  let alertLevel = settings.reddenEnabled
     ? clamp((ratio - RED_START) / (1 - RED_START), 0, 1)
     : 0;
+
+  if (sim) {
+    ratio = session.totalMs > 0 ? session.simElapsedMs / session.totalMs : 0;
+    over = false;
+    urgent = false;
+    alertLevel = 0;
+  }
+
   const clockMs =
     session.mode === 'exam'
       ? Math.max(0, module.durationMs - module.elapsedMs)
       : module.elapsedMs;
+  const totalRemaining = sim
+    ? Math.max(0, session.totalMs - session.simElapsedMs)
+    : session.totalRemainingMs;
 
   els.app.dataset.state = state;
   els.app.dataset.mode = session.mode;
+  els.app.dataset.simulation = sim ? 'true' : 'false';
+  els.app.classList.toggle('sim-mode', sim);
   els.app.style.setProperty('--alert', alertLevel.toFixed(3));
   els.app.classList.toggle('is-urgent', urgent);
   els.app.classList.toggle(
     'is-over',
     over && state !== 'idle' && settings.reddenEnabled,
   );
-  els.countdown.textContent =
-    session.mode === 'exam' ? formatCountdown(clockMs) : formatElapsed(clockMs);
+  const focusMode = session.running && !settingsOpen;
+  els.app.classList.toggle('is-focus', focusMode);
+  els.countdown.textContent = sim
+    ? formatWallClock(SIM_START_SECONDS + simElapsed / 1000)
+    : session.mode === 'exam'
+      ? formatCountdown(clockMs)
+      : formatElapsed(clockMs);
 
   if (session.finished) {
     els.timerCaption.textContent =
@@ -869,6 +1356,13 @@ function render() {
         : session.mode === 'reading'
           ? '阅读精练完成'
           : '全流程完成';
+  } else if (focusMode) {
+    els.timerCaption.textContent =
+      session.mode === 'exam' ? '考试模式' : module.short;
+  } else if (sim) {
+    els.timerCaption.textContent = `考场模拟 · ${module.name}${
+      session.running ? ' · 进行中' : session.simElapsedMs > 0 ? ' · 已暂停' : ' · 待开始'
+    }`;
   } else if (session.mode === 'exam') {
     const suffix = session.running
       ? over
@@ -891,12 +1385,22 @@ function render() {
     els.timerCaption.textContent = `${module.name}${suffix}`;
   }
 
-  els.limitText.textContent =
-    session.mode === 'exam'
-      ? `本部分 ${formatCountdown(module.durationMs)}`
-      : `限时 ${formatElapsed(module.durationMs)}`;
-  els.phaseHint.textContent = module.hint;
-  els.phaseHint.title = module.hint;
+  if (sim) {
+    els.limitText.textContent = session.simNote
+      ? session.simNote
+      : module.id === 'waiting'
+        ? `距开考 ${formatCountdown(phaseRemaining)}`
+        : `${module.short}剩余 ${formatCountdown(phaseRemaining)}`;
+    els.phaseHint.textContent = module.hint;
+    els.phaseHint.title = module.hint;
+  } else {
+    els.limitText.textContent =
+      session.mode === 'exam'
+        ? `本部分 ${formatCountdown(module.durationMs)}`
+        : `限时 ${formatElapsed(module.durationMs)}`;
+    els.phaseHint.textContent = module.hint;
+    els.phaseHint.title = module.hint;
+  }
 
   els.progressFill.style.width = `${clamp(ratio, 0, 1) * 100}%`;
   els.progressFill.classList.toggle(
@@ -911,44 +1415,51 @@ function render() {
   const showTotal = totalVisible();
   els.totalRow.classList.toggle('hidden', !showTotal);
   const totalRatio =
-    session.totalMs > 0 ? session.totalRemainingMs / session.totalMs : 0;
+    session.totalMs > 0 ? totalRemaining / session.totalMs : 0;
   const totalWarning =
+    !sim &&
     showTotal &&
     session.mode !== 'reading' &&
     !session.finished &&
     session.totalMs > WARN_AT_MS &&
-    session.totalRemainingMs <= WARN_AT_MS;
-  els.totalTime.textContent = formatTotal(session.totalRemainingMs);
+    totalRemaining <= WARN_AT_MS;
+  els.totalTime.textContent = formatTotal(totalRemaining);
   els.totalFill.style.width = `${clamp(totalRatio, 0, 1) * 100}%`;
   els.totalRow.classList.toggle('warning', totalWarning);
-  els.totalLabel.textContent =
-    session.mode === 'reading'
+  els.totalLabel.textContent = sim
+    ? '距考试结束'
+    : session.mode === 'reading'
       ? '阅读剩余'
-      : totalWarning
-        ? '考试剩余'
-        : '总剩余';
+      : session.mode === 'practice'
+        ? '在考试里你还剩：'
+        : totalWarning
+          ? '考试剩余'
+          : '总剩余';
   els.warningBanner.classList.toggle(
     'show',
-    showTotal &&
+    !sim &&
+      showTotal &&
       session.warned30 &&
       !session.finished &&
-      session.totalRemainingMs > 0,
+      totalRemaining > 0,
   );
   els.app.classList.toggle(
     'has-total-warning',
-    showTotal &&
+    !sim &&
+      showTotal &&
       session.warned30 &&
       !session.finished &&
-      session.totalRemainingMs > 0,
+      totalRemaining > 0,
   );
 
-  els.moduleHint.textContent =
-    session.mode === 'exam'
+  els.moduleHint.textContent = sim
+    ? '考场模拟 · 8:55—11:20'
+    : session.mode === 'exam'
       ? '官方流程 · 共 130 分钟'
       : session.mode === 'reading'
         ? session.running && session.flow
           ? '阅读精练进行中 · 到点自动切换'
-          : '按顺序计时 · 点击选择模块'
+          : '拖动排序 · 点击选择模块'
         : session.running && session.flow
           ? '全流程进行中 · 到点自动切换'
           : '拖动排序 · 点击选择模块';
@@ -957,13 +1468,19 @@ function render() {
     session.running && session.flow ? '全流程进行中' : '从第一个未完成模块自动计时';
 
   renderModeTabs();
-  renderChips(state);
+  if (sim) {
+    renderSimulationChips();
+  } else {
+    renderChips(state);
+  }
   renderToggleButton(state);
 
   const untouched =
     !session.running &&
-    session.modules.every((item) => item.elapsedMs === 0) &&
-    session.totalRemainingMs === session.totalMs;
+    (sim
+      ? session.simElapsedMs === 0
+      : session.modules.every((item) => item.elapsedMs === 0)) &&
+    totalRemaining === session.totalMs;
   els.resetBtn.disabled = untouched;
 
   const isExam = session.mode === 'exam';
@@ -973,15 +1490,16 @@ function render() {
     isExam ? '跳到下一部分' : '切换到下一项',
   );
   els.nextBtn.disabled =
+    sim ||
     session.finished ||
     session.activeIndex >= session.modules.length - 1 ||
     (session.mode !== 'exam' && session.running && session.flow);
 
-  let title = '四级计时器';
+  let title = '四级练习计时器';
   if (session.running) {
-    title = `${els.countdown.textContent} · 四级计时器`;
+    title = `${els.countdown.textContent} · 四级练习计时器`;
   } else if (showTotal && session.warned30) {
-    title = '还剩 30 分钟 · 四级计时器';
+    title = '还剩 30 分钟 · 四级练习计时器';
   }
   document.title = title;
 }
@@ -992,10 +1510,14 @@ function startSession() {
   session.running = true;
   session.lastTick = Date.now();
 
-  const module = activeModule();
-  if (module.elapsedMs >= module.durationMs) handleModuleOver(module);
-  maybeShowReadingMidpoint(module);
-  syncShake();
+  if (session.simulation) {
+    maybeStartSimulationIntro();
+  } else {
+    const module = activeModule();
+    if (module.elapsedMs >= module.durationMs) handleModuleOver(module);
+    maybeShowReadingMidpoint(module);
+    syncShake();
+  }
   render();
 }
 
@@ -1019,6 +1541,7 @@ function resetSession({ announce = true } = {}) {
   persistentShakeActive = false;
   safeStopShake();
   hideMidpointNotice();
+  hideGlass();
   session = createSession(settings.mode);
   buildModuleBar();
   render();
@@ -1086,7 +1609,7 @@ function selectModule(index) {
 }
 
 function goToNext() {
-  if (!session || settingsOpen) return;
+  if (!session || settingsOpen || session.simulation) return;
 
   if (session.mode === 'exam') {
     if (
@@ -1163,6 +1686,7 @@ function buildModuleBar() {
   chipEls = new Map();
   const isExam = session.mode === 'exam';
   const isPractice = session.mode === 'practice';
+  const isReading = session.mode === 'reading';
 
   session.modules.forEach((module, index) => {
     const chip = document.createElement('div');
@@ -1173,9 +1697,7 @@ function buildModuleBar() {
     chip.setAttribute('aria-pressed', String(index === session.activeIndex));
     chip.title = isExam
       ? `${module.name} · ${formatCountdown(module.durationMs)}`
-      : isPractice
-        ? `${module.name} · 限时 ${formatElapsed(module.durationMs)} · 拖动排序`
-        : `${module.name} · 限时 ${formatElapsed(module.durationMs)} · 点击选择`;
+      : `${module.name} · 限时 ${formatElapsed(module.durationMs)} · 拖动排序`;
 
     const name = document.createElement('span');
     name.className = 'chip-name';
@@ -1192,7 +1714,7 @@ function buildModuleBar() {
 
     chip.addEventListener('click', (event) => {
       if (isExam) return;
-      if (Date.now() < suppressClickUntil) {
+      if (performance.now() < suppressClickUntil) {
         event.preventDefault();
         return;
       }
@@ -1213,7 +1735,7 @@ function buildModuleBar() {
     });
 
     chip.addEventListener('pointerdown', (event) => {
-      if (!isPractice || event.button !== 0) return;
+      if ((!isPractice && !isReading) || event.button !== 0) return;
       if (session.running && session.flow) return;
       dragState = {
         id: module.id,
@@ -1338,11 +1860,21 @@ function onPointerUp() {
 
   if (!moved) return;
 
-  suppressClickUntil = Date.now() + 260;
-  settings.practiceOrder = session.modules.map((module) => module.id);
-  draftSettings = cloneSettings(settings);
-  render();
-  persistPatch({ practiceOrder: settings.practiceOrder });
+  suppressClickUntil = performance.now() + 260;
+  if (session.mode === 'practice') {
+    settings.practiceOrder = session.modules.map((module) => module.id);
+    draftSettings = cloneSettings(settings);
+    render();
+    persistPatch({ practiceOrder: settings.practiceOrder });
+  } else if (session.mode === 'reading') {
+    const variant = settings.readingSplit ? 'split' : 'combined';
+    settings.readingOrder[variant] = session.modules.map(
+      (module) => module.id,
+    );
+    draftSettings = cloneSettings(settings);
+    render();
+    persistPatch({ readingOrder: settings.readingOrder });
+  }
   showToast('模块顺序已更新', 1400);
 }
 
@@ -1688,15 +2220,13 @@ function readingOverrunState() {
 
 function updateReadingSummary() {
   const state = readingOverrunState();
-  let text = `当前阅读总时长 <b>${state.total}</b> min，预算 ${READING_BUDGET_MINUTES} min。`;
+  let text = `当前阅读总时长 <b class="stat-num safe-num">${state.total}</b> min，预算 <b class="stat-num safe-num">${READING_BUDGET_MINUTES}</b> min。`;
   if (state.total > READING_BUDGET_MINUTES) {
     if (state.forced) {
       text = `当前设置的阅读总长已达 <b class="danger-num">${state.total}</b> min，翻译只剩 <b class="danger-num">${state.translationLeft}</b> min！建议翻译不要少于 ${TRANSLATION_MIN_MINUTES} min。`;
     } else {
       text = `当前阅读时长为 <b class="danger-num">${state.total}</b> min，阅读总时长为 ${READING_BUDGET_MINUTES} min，你现在偷走了翻译时长的 <b class="danger-num">${state.overrun}</b> min。${
-        draftSettings.readingOverWarningSuppressed
-          ? '保存时不再弹窗。'
-          : '保存时会弹窗确认。'
+        draftSettings.readingOverWarningSuppressed ? '保存时不再弹窗。' : ''
       }`;
     }
   }
@@ -1954,6 +2484,7 @@ async function switchMode(mode) {
   if (settingsOpen) closeSettings({ resume: false });
 
   hideMidpointNotice();
+  hideGlass();
   persistentShakeActive = false;
   safeStopShake();
   settings.mode = mode;
@@ -1966,8 +2497,9 @@ async function switchMode(mode) {
       ? '考试模式 · 完整流程 130 分钟'
       : mode === 'reading'
         ? '阅读精练 · 40 分钟阅读预算'
-        : '练习模式 · 考试五项';
+        : '练习模式 · 考试四项';
   showToast(message, 2400);
+  setTimeout(() => maybeShowGuide(mode), 350);
 }
 
 async function togglePracticeTotal() {
@@ -1980,6 +2512,24 @@ async function togglePracticeTotal() {
   if (saved) {
     showToast(settings.practiceTotalEnabled ? '总计时已开启' : '总计时已关闭');
   }
+}
+
+async function toggleExamSimulation() {
+  if (!session) return;
+  hideGlass();
+  hideMidpointNotice();
+  settings.examSimulation = !settings.examSimulation;
+  settings.mode = 'exam';
+  session = createSession('exam');
+  buildModuleBar();
+  render();
+  await persistPatch({ examSimulation: settings.examSimulation, mode: 'exam' });
+  showToast(
+    settings.examSimulation
+      ? '考场模拟已开启 · 8:55—11:20'
+      : '已切回普通考试模式',
+    2600,
+  );
 }
 
 function showMidpointNotice(module) {
@@ -2039,6 +2589,110 @@ function setReadingSplit(split) {
   syncSettingsForm();
 }
 
+async function loadDataPathText() {
+  try {
+    const info = await api.getDataInfo();
+    els.dataPathText.textContent = info.locked
+      ? `${info.dataDir}（测试模式，不可更改）`
+      : info.dataDir;
+    els.dataPathBtn.disabled = Boolean(info.locked);
+  } catch {
+    els.dataPathText.textContent = '无法读取数据保存位置';
+  }
+}
+
+async function chooseDataPath() {
+  try {
+    const result = await api.chooseDataPath();
+    if (!result) return;
+    if (result.error) {
+      showToast(result.error, 3200);
+      return;
+    }
+    els.dataPathText.textContent = result.dataDir;
+    if (!result.restart) {
+      showToast('数据位置已更改，重启后生效', 3200);
+    }
+  } catch {
+    showToast('更改数据位置失败', 2600);
+  }
+}
+
+function positionGuideCard(targetRect) {
+  const cardWidth = Math.min(300, window.innerWidth - 28);
+  const cardHeight = els.guideCard.offsetHeight;
+  let top = targetRect.bottom + 14;
+  if (top + cardHeight > window.innerHeight - 14) {
+    top = targetRect.top - cardHeight - 14;
+  }
+  top = clamp(top, 14, window.innerHeight - cardHeight - 14);
+  const left = clamp(
+    targetRect.left + targetRect.width / 2 - cardWidth / 2,
+    14,
+    window.innerWidth - cardWidth - 14,
+  );
+  els.guideCard.style.top = `${top}px`;
+  els.guideCard.style.left = `${left}px`;
+}
+
+function renderGuideStep() {
+  if (!guideState) return;
+  const steps = GUIDES[guideState.mode];
+  const step = steps[guideState.index];
+  const target = document.querySelector(step.selector) || els.app;
+  const rect = target.getBoundingClientRect();
+  const pad = 6;
+
+  els.guideHole.style.left = `${Math.max(4, rect.left - pad)}px`;
+  els.guideHole.style.top = `${Math.max(4, rect.top - pad)}px`;
+  els.guideHole.style.width = `${Math.min(
+    window.innerWidth - 8,
+    rect.width + pad * 2,
+  )}px`;
+  els.guideHole.style.height = `${rect.height + pad * 2}px`;
+
+  els.guideStep.textContent = `${guideState.index + 1} / ${steps.length}`;
+  els.guideTitle.textContent = step.title;
+  els.guideText.textContent = step.text;
+  els.guideNext.textContent =
+    guideState.index === steps.length - 1 ? '知道了' : '下一步';
+
+  requestAnimationFrame(() => positionGuideCard(rect));
+}
+
+function maybeShowGuide(mode) {
+  if (!session || settingsOpen || guideState) return;
+  if (!GUIDES[mode] || settings.seenGuides[mode]) return;
+  guideState = { mode, index: 0 };
+  els.toast.classList.remove('show');
+  els.guideOverlay.classList.add('show');
+  els.guideOverlay.setAttribute('aria-hidden', 'false');
+  renderGuideStep();
+}
+
+function finishGuide({ skipped = false } = {}) {
+  if (!guideState) return;
+  const mode = guideState.mode;
+  settings.seenGuides[mode] = true;
+  draftSettings = cloneSettings(settings);
+  guideState = null;
+  els.guideOverlay.classList.remove('show');
+  els.guideOverlay.setAttribute('aria-hidden', 'true');
+  persistPatch({ seenGuides: settings.seenGuides });
+  if (!skipped) showToast('引导已完成', 2000);
+}
+
+function nextGuideStep() {
+  if (!guideState) return;
+  const steps = GUIDES[guideState.mode];
+  if (guideState.index >= steps.length - 1) {
+    finishGuide();
+    return;
+  }
+  guideState.index += 1;
+  renderGuideStep();
+}
+
 function bindEvents() {
   els.toggleBtn.addEventListener('click', toggleTimer);
   els.resetBtn.addEventListener('click', () => resetSession());
@@ -2053,6 +2707,7 @@ function bindEvents() {
   els.modePractice.addEventListener('click', () => switchMode('practice'));
   els.modeReading.addEventListener('click', () => switchMode('reading'));
   els.totalSwitch.addEventListener('click', togglePracticeTotal);
+  els.simSwitch.addEventListener('click', toggleExamSimulation);
   els.flowBtn.addEventListener('click', startFlow);
 
   els.settingsCloseBtn.addEventListener('click', () => closeSettings());
@@ -2087,6 +2742,9 @@ function bindEvents() {
     updateReadingSummary();
     showToast('已恢复超时长弹窗提醒');
   });
+  els.dataPathBtn.addEventListener('click', chooseDataPath);
+  els.guideNext.addEventListener('click', nextGuideStep);
+  els.guideSkip.addEventListener('click', () => finishGuide({ skipped: true }));
   els.readingWarningCancel.addEventListener('click', () => {
     hideReadingWarning();
     els.saveSettingsBtn.focus({ preventScroll: true });
@@ -2117,6 +2775,14 @@ function bindEvents() {
   document.addEventListener('pointercancel', onPointerUp);
 
   window.addEventListener('keydown', (event) => {
+    if (guideState) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        finishGuide({ skipped: true });
+      }
+      return;
+    }
+
     if (els.readingWarningModal.classList.contains('show')) {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -2213,7 +2879,9 @@ async function init() {
   syncSettingsForm();
   renderPinButton();
   render();
+  loadDataPathText();
 
+  setTimeout(() => maybeShowGuide(settings.mode), 500);
   setInterval(tick, 200);
 }
 

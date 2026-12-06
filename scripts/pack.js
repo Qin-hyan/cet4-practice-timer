@@ -21,8 +21,8 @@ async function main() {
 
   const outputPaths = await packager({
     dir: rootDir,
-    name: '四级阅读计时器',
-    executableName: 'CET4-Timer',
+    name: '四级练习计时器',
+    executableName: 'CET4-Practice-Timer',
     appVersion: packageJson.version,
     platform: 'win32',
     arch: 'x64',
@@ -41,11 +41,11 @@ async function main() {
       /^\/\.[^/]+(\/|$)/,
     ],
     win32metadata: {
-      CompanyName: 'CET-4 Reading Timer',
-      FileDescription: '四级阅读计时器',
-      ProductName: '四级阅读计时器',
-      InternalName: 'CET4-Timer',
-      OriginalFilename: 'CET4-Timer.exe',
+      CompanyName: 'CET-4 Practice Timer',
+      FileDescription: '四级练习计时器',
+      ProductName: '四级练习计时器',
+      InternalName: 'CET4-Practice-Timer',
+      OriginalFilename: 'CET4-Practice-Timer.exe',
       'requested-execution-level': 'asInvoker',
     },
   });

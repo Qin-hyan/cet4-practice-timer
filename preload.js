@@ -10,4 +10,7 @@ contextBridge.exposeInMainWorld('timerAPI', {
   stopFlash: () => ipcRenderer.invoke('window:stop-flash'),
   startShake: (durationMs) => ipcRenderer.invoke('window:shake-start', durationMs),
   stopShake: () => ipcRenderer.invoke('window:shake-stop'),
+  shakePulse: () => ipcRenderer.invoke('window:shake-pulse'),
+  getDataInfo: () => ipcRenderer.invoke('data:get-info'),
+  chooseDataPath: () => ipcRenderer.invoke('data:choose'),
 });

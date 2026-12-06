@@ -1,22 +1,21 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, Menu, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, screen, dialog } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const APP_NAME = '四级阅读计时器';
-const APP_ID = 'com.cet4.reading-timer';
+const APP_NAME = '四级练习计时器';
+const APP_ID = 'com.cet4.practice-timer';
 const WINDOW_WIDTH = 376;
 const WINDOW_HEIGHT = 424;
 
 const TASK_IDS = Object.freeze([
   'writing',
   'listening',
-  'collect',
   'reading',
   'translation',
 ]);
-const TASK_DEFAULT_MINUTES = Object.freeze([30, 25, 5, 40, 30]);
+const TASK_DEFAULT_MINUTES = Object.freeze([30, 25, 40, 30]);
 const READING_DEFAULT_MINUTES = Object.freeze({
   combined: 20,
   single1: 10,
@@ -24,15 +23,32 @@ const READING_DEFAULT_MINUTES = Object.freeze({
   long: 15,
   vocab: 5,
 });
+const READING_IDS = Object.freeze([
+  'careful',
+  'careful-1',
+  'careful-2',
+  'long',
+  'vocab',
+]);
+const READING_DEFAULT_ORDER = Object.freeze({
+  combined: Object.freeze(['careful', 'long', 'vocab']),
+  split: Object.freeze(['careful-1', 'careful-2', 'long', 'vocab']),
+});
 const DEFAULT_SETTINGS = Object.freeze({
   mode: 'practice',
   taskMinutes: [...TASK_DEFAULT_MINUTES],
   practiceOrder: [...TASK_IDS],
   practiceTotalEnabled: true,
   readingMinutes: { ...READING_DEFAULT_MINUTES },
+  readingOrder: {
+    combined: [...READING_DEFAULT_ORDER.combined],
+    split: [...READING_DEFAULT_ORDER.split],
+  },
   readingSplit: false,
   readingMidpointEnabled: true,
   readingOverWarningSuppressed: false,
+  examSimulation: false,
+  seenGuides: Object.freeze({ exam: false, practice: false, reading: false }),
   alwaysOnTop: true,
   soundEnabled: true,
   shakeEnabled: true,
@@ -58,9 +74,68 @@ const SHAKE_SEQUENCE = Object.freeze([
 
 app.setName(APP_NAME);
 
-if (process.env.CET4_TIMER_USER_DATA) {
-  app.setPath('userData', path.resolve(process.env.CET4_TIMER_USER_DATA));
+const DATA_LOCATION_FILE = 'cet4-practice-timer-location.json';
+
+function legacyUserDataDir() {
+  return path.join(app.getPath('appData'), '四级阅读计时器');
 }
+
+function defaultUserDataDir() {
+  return path.join(app.getPath('appData'), APP_NAME);
+}
+
+function pointerFilePath() {
+  return path.join(app.getPath('appData'), DATA_LOCATION_FILE);
+}
+
+function readPointedDataDir() {
+  try {
+    const data = JSON.parse(fs.readFileSync(pointerFilePath(), 'utf8'));
+    if (typeof data.dataDir === 'string' && path.isAbsolute(data.dataDir)) {
+      return data.dataDir;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function copyIfMissing(fromDir, toDir, fileName) {
+  const from = path.join(fromDir, fileName);
+  const to = path.join(toDir, fileName);
+  if (fs.existsSync(from) && !fs.existsSync(to)) {
+    try {
+      fs.mkdirSync(toDir, { recursive: true });
+      fs.copyFileSync(from, to);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+function resolveUserDataDir() {
+  if (process.env.CET4_TIMER_USER_DATA) {
+    return path.resolve(process.env.CET4_TIMER_USER_DATA);
+  }
+
+  const pointed = readPointedDataDir();
+  if (pointed) {
+    fs.mkdirSync(pointed, { recursive: true });
+    return pointed;
+  }
+
+  const target = defaultUserDataDir();
+  const legacy = legacyUserDataDir();
+  if (target !== legacy) {
+    copyIfMissing(legacy, target, 'settings.json');
+    copyIfMissing(legacy, target, 'window-state.json');
+  }
+  return target;
+}
+
+const userDataDir = resolveUserDataDir();
+fs.mkdirSync(userDataDir, { recursive: true });
+app.setPath('userData', userDataDir);
 
 let mainWindow = null;
 let settings = { ...DEFAULT_SETTINGS };
@@ -122,6 +197,51 @@ function sanitizeReadingMinutes(input) {
   };
 }
 
+function sanitizeOrderList(input, allowedIds, fallback) {
+  const order = [];
+  const seen = new Set();
+  if (Array.isArray(input)) {
+    input.forEach((id) => {
+      if (allowedIds.includes(id) && !seen.has(id)) {
+        seen.add(id);
+        order.push(id);
+      }
+    });
+  }
+  fallback.forEach((id) => {
+    if (!seen.has(id)) {
+      seen.add(id);
+      order.push(id);
+    }
+  });
+  return order;
+}
+
+function sanitizeReadingOrder(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  return {
+    combined: sanitizeOrderList(
+      source.combined,
+      ['careful', 'long', 'vocab'],
+      READING_DEFAULT_ORDER.combined,
+    ),
+    split: sanitizeOrderList(
+      source.split,
+      ['careful-1', 'careful-2', 'long', 'vocab'],
+      READING_DEFAULT_ORDER.split,
+    ),
+  };
+}
+
+function sanitizeSeenGuides(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  return {
+    exam: source.exam === true,
+    practice: source.practice === true,
+    reading: source.reading === true,
+  };
+}
+
 function isValidPracticeOrder(input) {
   return (
     Array.isArray(input) &&
@@ -146,6 +266,7 @@ function sanitizeSettings(input = {}) {
         ? input.practiceTotalEnabled
         : DEFAULT_SETTINGS.practiceTotalEnabled,
     readingMinutes: sanitizeReadingMinutes(input.readingMinutes),
+    readingOrder: sanitizeReadingOrder(input.readingOrder),
     readingSplit:
       typeof input.readingSplit === 'boolean'
         ? input.readingSplit
@@ -158,6 +279,11 @@ function sanitizeSettings(input = {}) {
       typeof input.readingOverWarningSuppressed === 'boolean'
         ? input.readingOverWarningSuppressed
         : DEFAULT_SETTINGS.readingOverWarningSuppressed,
+    examSimulation:
+      typeof input.examSimulation === 'boolean'
+        ? input.examSimulation
+        : DEFAULT_SETTINGS.examSimulation,
+    seenGuides: sanitizeSeenGuides(input.seenGuides),
     alwaysOnTop:
       typeof input.alwaysOnTop === 'boolean'
         ? input.alwaysOnTop
@@ -323,6 +449,29 @@ function stopShake() {
   }
 }
 
+function pulseShake() {
+  if (!mainWindow || mainWindow.isDestroyed() || !settings.shakeEnabled) return;
+
+  if (shaking) {
+    if (!shakeInfinite) {
+      clearTimeout(shakeStopTimer);
+      shakeStopTimer = setTimeout(stopShake, 560);
+    }
+    runShakeBurst();
+    return;
+  }
+
+  const [baseX, baseY] = mainWindow.getPosition();
+  shakeBase = { x: baseX, y: baseY };
+  shaking = true;
+  shakeInfinite = false;
+  runShakeBurst();
+  clearInterval(shakeInterval);
+  shakeInterval = null;
+  clearTimeout(shakeStopTimer);
+  shakeStopTimer = setTimeout(stopShake, 560);
+}
+
 function createWindow() {
   const position = initialWindowPosition();
 
@@ -409,6 +558,55 @@ function registerIpcHandlers() {
     return true;
   });
 
+  ipcMain.handle('data:get-info', () => ({
+    dataDir: app.getPath('userData'),
+    locked: Boolean(process.env.CET4_TIMER_USER_DATA),
+  }));
+
+  ipcMain.handle('data:choose', async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return null;
+
+    const currentDir = app.getPath('userData');
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '选择数据保存位置',
+      defaultPath: currentDir,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
+
+    const selected = path.resolve(result.filePaths[0]);
+    if (selected === path.resolve(currentDir)) {
+      return { dataDir: currentDir, restart: false };
+    }
+
+    try {
+      fs.mkdirSync(selected, { recursive: true });
+      copyIfMissing(currentDir, selected, 'settings.json');
+      copyIfMissing(currentDir, selected, 'window-state.json');
+      writeJsonAtomic(pointerFilePath(), { dataDir: selected });
+    } catch {
+      return { error: '无法写入该目录，请选择有权限的位置。' };
+    }
+
+    const choice = await dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      buttons: ['立即重启', '稍后'],
+      defaultId: 0,
+      cancelId: 1,
+      title: '数据保存位置已更改',
+      message: '数据保存位置已更改为：',
+      detail: `${selected}\n\n重启应用后生效。`,
+    });
+
+    if (choice.response === 0) {
+      app.relaunch();
+      app.exit(0);
+      return { dataDir: selected, restart: true };
+    }
+
+    return { dataDir: selected, restart: false };
+  });
+
   ipcMain.handle('window:flash', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     mainWindow.flashFrame(true);
@@ -429,6 +627,11 @@ function registerIpcHandlers() {
 
   ipcMain.handle('window:shake-stop', () => {
     stopShake();
+    return true;
+  });
+
+  ipcMain.handle('window:shake-pulse', () => {
+    pulseShake();
     return true;
   });
 }
