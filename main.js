@@ -11,12 +11,12 @@ const WINDOW_HEIGHT = 424;
 
 const TASK_IDS = Object.freeze([
   'writing',
-  'careful-reading',
-  'info-matching',
+  'listening',
+  'collect',
+  'reading',
   'translation',
-  'banked-cloze',
 ]);
-const TASK_DEFAULT_MINUTES = Object.freeze([30, 10, 15, 25, 5]);
+const TASK_DEFAULT_MINUTES = Object.freeze([30, 25, 5, 40, 30]);
 const DEFAULT_SETTINGS = Object.freeze({
   mode: 'practice',
   taskMinutes: [...TASK_DEFAULT_MINUTES],
@@ -95,10 +95,22 @@ function sanitizePracticeOrder(input) {
   return order;
 }
 
+function isValidPracticeOrder(input) {
+  return (
+    Array.isArray(input) &&
+    input.length === TASK_IDS.length &&
+    new Set(input).size === TASK_IDS.length &&
+    input.every((id) => TASK_IDS.includes(id))
+  );
+}
+
 function sanitizeSettings(input = {}) {
+  const orderValid = isValidPracticeOrder(input.practiceOrder);
   return {
     mode: input.mode === 'exam' ? 'exam' : 'practice',
-    taskMinutes: sanitizeTaskMinutes(input.taskMinutes),
+    taskMinutes: orderValid
+      ? sanitizeTaskMinutes(input.taskMinutes)
+      : [...TASK_DEFAULT_MINUTES],
     practiceOrder: sanitizePracticeOrder(input.practiceOrder),
     practiceTotalEnabled:
       typeof input.practiceTotalEnabled === 'boolean'

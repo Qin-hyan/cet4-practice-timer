@@ -9,32 +9,32 @@ const PRACTICE_TASKS = Object.freeze([
     hint: '短文写作，写在答题卡一',
   }),
   Object.freeze({
-    id: 'careful-reading',
-    name: '仔细阅读',
-    short: '仔细',
-    defaultMin: 10,
-    hint: '仔细阅读，一篇控制在 10 分钟内',
+    id: 'listening',
+    name: '听力',
+    short: '听力',
+    defaultMin: 25,
+    hint: '边听边涂答题卡，听力结束即收卡',
   }),
   Object.freeze({
-    id: 'info-matching',
-    name: '信息匹配',
-    short: '匹配',
-    defaultMin: 15,
-    hint: '长篇阅读，先看题干再回原文定位',
+    id: 'collect',
+    name: '收答题卡一',
+    short: '收卡',
+    defaultMin: 5,
+    hint: '停止作答，等待监考收答题卡一',
+  }),
+  Object.freeze({
+    id: 'reading',
+    name: '阅读理解',
+    short: '阅读',
+    defaultMin: 40,
+    hint: '选词填空 → 长篇阅读 → 仔细阅读',
   }),
   Object.freeze({
     id: 'translation',
     name: '翻译',
     short: '翻译',
-    defaultMin: 25,
+    defaultMin: 30,
     hint: '汉译英段落翻译',
-  }),
-  Object.freeze({
-    id: 'banked-cloze',
-    name: '选词填空',
-    short: '选词',
-    defaultMin: 5,
-    hint: '选词填空，先判断词性再选词',
   }),
 ]);
 
@@ -86,7 +86,6 @@ const EXAM_PHASES = Object.freeze([
 ]);
 
 const EXAM_TOTAL_MINUTES = 130;
-const PRACTICE_TOTAL_MINUTES = 130;
 const WARN_AT_MS = 30 * 60 * 1000;
 const RED_START = 0.7;
 const LIMITS = Object.freeze({ taskMin: 1, taskMax: 180 });
@@ -224,10 +223,22 @@ function sanitizePracticeOrder(raw) {
   return order;
 }
 
+function isValidPracticeOrder(raw) {
+  return (
+    Array.isArray(raw) &&
+    raw.length === TASK_IDS.length &&
+    new Set(raw).size === TASK_IDS.length &&
+    raw.every((id) => TASK_IDS.includes(id))
+  );
+}
+
 function sanitizeSettings(raw = {}) {
+  const orderValid = isValidPracticeOrder(raw.practiceOrder);
   return {
     mode: raw.mode === 'exam' ? 'exam' : 'practice',
-    taskMinutes: sanitizeTaskMinutes(raw.taskMinutes),
+    taskMinutes: orderValid
+      ? sanitizeTaskMinutes(raw.taskMinutes)
+      : [...TASK_DEFAULT_MINUTES],
     practiceOrder: sanitizePracticeOrder(raw.practiceOrder),
     practiceTotalEnabled:
       typeof raw.practiceTotalEnabled === 'boolean'
@@ -284,7 +295,9 @@ function createSession(mode) {
     };
   });
 
-  const totalMinutes = isExam ? EXAM_TOTAL_MINUTES : PRACTICE_TOTAL_MINUTES;
+  const totalMs = isExam
+    ? EXAM_TOTAL_MINUTES * 60 * 1000
+    : modules.reduce((sum, module) => sum + module.durationMs, 0);
 
   return {
     mode,
@@ -294,8 +307,8 @@ function createSession(mode) {
     finished: false,
     flow: false,
     lastTick: 0,
-    totalMs: totalMinutes * 60 * 1000,
-    totalRemainingMs: totalMinutes * 60 * 1000,
+    totalMs,
+    totalRemainingMs: totalMs,
     warned30: false,
   };
 }

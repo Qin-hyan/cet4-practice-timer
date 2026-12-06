@@ -8,7 +8,7 @@ const { _electron: electron } = require('playwright-core');
 const rootDir = path.resolve(__dirname, '..');
 const testDataDir = path.join(rootDir, '.test-user-data');
 const screenshotsDir = path.join(rootDir, 'test', 'screenshots');
-const TASK_NAMES = ['写作', '仔细', '匹配', '翻译', '选词'];
+const TASK_NAMES = ['写作', '听力', '收卡', '阅读', '翻译'];
 const EXAM_NAMES = ['写作', '听力', '收卡', '阅读', '翻译'];
 let currentApp = null;
 
@@ -117,10 +117,10 @@ async function run() {
 
   await openSettings(page);
   assert.equal(await page.locator('#minutes-writing').inputValue(), '30');
-  assert.equal(await page.locator('#minutes-careful-reading').inputValue(), '10');
-  assert.equal(await page.locator('#minutes-info-matching').inputValue(), '15');
-  assert.equal(await page.locator('#minutes-translation').inputValue(), '25');
-  assert.equal(await page.locator('#minutes-banked-cloze').inputValue(), '5');
+  assert.equal(await page.locator('#minutes-listening').inputValue(), '25');
+  assert.equal(await page.locator('#minutes-collect').inputValue(), '5');
+  assert.equal(await page.locator('#minutes-reading').inputValue(), '40');
+  assert.equal(await page.locator('#minutes-translation').inputValue(), '30');
   const settingsSize = await page.locator('#settingsPanel').evaluate((node) => ({
     scrollHeight: node.scrollHeight,
     clientHeight: node.clientHeight,
@@ -135,13 +135,18 @@ async function run() {
   await screenshot(page, '02-settings.png');
 
   await page.locator('#minutes-writing').fill('1');
-  await page.locator('#minutes-careful-reading').fill('2');
-  await page.locator('#minutes-info-matching').fill('2');
+  await page.locator('#minutes-listening').fill('2');
+  await page.locator('#minutes-collect').fill('2');
+  await page.locator('#minutes-reading').fill('2');
   await page.locator('#minutes-translation').fill('2');
-  await page.locator('#minutes-banked-cloze').fill('2');
   await saveSettings(page);
   assert.match(await page.locator('#toast').textContent(), /设置已保存/);
   assert.equal(await page.locator('#limitText').textContent(), '限时 01:00');
+  assert.equal(
+    await page.locator('#totalTime').textContent(),
+    '09:00',
+    'practice total should equal the sum of the timed modules',
+  );
 
   const settingsOnDisk = JSON.parse(
     fs.readFileSync(path.join(testDataDir, 'settings.json'), 'utf8'),
@@ -155,7 +160,7 @@ async function run() {
   assert.equal(await page.locator('#app').getAttribute('data-state'), 'running');
   assert.equal(await page.locator('#countdown').textContent(), '00:01');
   const runningTotal = secondsFromClock(await page.locator('#totalTime').textContent());
-  assert.ok(runningTotal < 7800, 'total should count down while a module runs');
+  assert.ok(runningTotal < 540, 'total should count down while a module runs');
   await screenshot(page, '03-counting.png');
 
   await page.locator('#toggleBtn').click();
@@ -232,9 +237,14 @@ async function run() {
     'total should not reset after pause',
   );
 
-  // 总剩余只剩 30 分钟
-  await page.locator('#resetBtn').click();
-  await page.waitForTimeout(250);
+  // 总剩余只剩 30 分钟（先恢复默认 130 分钟总时长）
+  await openSettings(page);
+  await page.locator('#minutes-writing').fill('30');
+  await page.locator('#minutes-listening').fill('25');
+  await page.locator('#minutes-collect').fill('5');
+  await page.locator('#minutes-reading').fill('40');
+  await page.locator('#minutes-translation').fill('30');
+  await saveSettings(page);
   assert.equal(await page.locator('#totalTime').textContent(), '2:10:00');
   await setClockOffset(page, 0);
   await page.locator('#toggleBtn').click();
@@ -256,7 +266,7 @@ async function run() {
   await page.locator('#toggleBtn').click();
   await page.waitForTimeout(250);
 
-  // 第 4 个模块拖到第 1 位：其余模块依次后移
+  // 第 5 个模块拖到第 1 位：其余模块依次后移
   await page.locator('#resetBtn').click();
   await page.waitForTimeout(250);
   const translationChip = page.locator('.module-chip[data-id="translation"]');
@@ -281,9 +291,9 @@ async function run() {
   assert.deepEqual(await page.locator('.chip-name').allTextContents(), [
     '翻译',
     '写作',
-    '仔细',
-    '匹配',
-    '选词',
+    '听力',
+    '收卡',
+    '阅读',
   ]);
   assert.equal(await page.locator('.drag-ghost').count(), 0);
   const reordered = JSON.parse(
@@ -292,9 +302,9 @@ async function run() {
   assert.deepEqual(reordered.practiceOrder, [
     'translation',
     'writing',
-    'careful-reading',
-    'info-matching',
-    'banked-cloze',
+    'listening',
+    'collect',
+    'reading',
   ]);
 
   // 总计时开关
@@ -371,7 +381,7 @@ async function run() {
   await page.locator('#minutes-translation').fill('7');
   await saveSettings(page);
   assert.equal(
-    JSON.parse(fs.readFileSync(path.join(testDataDir, 'settings.json'), 'utf8')).taskMinutes[3],
+    JSON.parse(fs.readFileSync(path.join(testDataDir, 'settings.json'), 'utf8')).taskMinutes[4],
     7,
   );
   assert.deepEqual(pageErrors, []);
@@ -395,9 +405,9 @@ async function run() {
   assert.deepEqual(await page.locator('.chip-name').allTextContents(), [
     '翻译',
     '写作',
-    '仔细',
-    '匹配',
-    '选词',
+    '听力',
+    '收卡',
+    '阅读',
   ]);
   assert.deepEqual(pageErrors, []);
 
