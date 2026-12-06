@@ -20,7 +20,15 @@ let app = null;
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.waitForSelector('#countdown');
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(900);
+  if (
+    await page
+      .locator('#guideOverlay')
+      .evaluate((node) => node.classList.contains('show'))
+  ) {
+    await page.locator('#guideSkip').click();
+    await page.waitForTimeout(450);
+  }
 
   await page.evaluate(() => {
     window.__oscillatorCount = 0;

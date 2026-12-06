@@ -8,7 +8,12 @@ const { _electron: electron } = require('playwright-core');
 const rootDir = path.resolve(__dirname, '..');
 const exePath = process.env.CET4_TEST_EXE
   ? path.resolve(process.env.CET4_TEST_EXE)
-  : path.resolve(rootDir, '..', '四级阅读计时器', 'CET4-Timer.exe');
+  : path.resolve(
+      rootDir,
+      '..',
+      '四级练习计时器',
+      'CET4-Practice-Timer.exe',
+    );
 const testDataDir = path.join(rootDir, '.packaged-test-data');
 
 let currentApp = null;
@@ -27,8 +32,19 @@ async function launch() {
   currentApp = app;
   const page = await app.firstWindow();
   await page.waitForSelector('#countdown');
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(900);
   return { app, page };
+}
+
+async function skipGuide(page) {
+  if (
+    await page
+      .locator('#guideOverlay')
+      .evaluate((node) => node.classList.contains('show'))
+  ) {
+    await page.locator('#guideSkip').click();
+    await page.waitForTimeout(450);
+  }
 }
 
 (async () => {
@@ -44,58 +60,59 @@ async function launch() {
     };
   });
   assert.equal(info.alwaysOnTop, true);
+  assert.equal(info.title, '四级练习计时器');
   assert.deepEqual(
     { width: info.contentBounds.width, height: info.contentBounds.height },
     { width: 376, height: 424 },
   );
   assert.equal(await page.locator('#app').getAttribute('data-mode'), 'practice');
   assert.equal(await page.locator('#countdown').textContent(), '00:00');
-  assert.equal(await page.locator('#totalTime').textContent(), '2:10:00');
-  assert.equal(await page.locator('.module-chip').count(), 5);
+  assert.equal(await page.locator('#totalTime').textContent(), '2:05:00');
+  assert.equal(await page.locator('.module-chip').count(), 4);
+  await skipGuide(page);
 
   await page.locator('#settingsBtn').click();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(300);
   await page.locator('#minutes-writing').fill('2');
   await page.locator('#saveSettingsBtn').click();
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(500);
   assert.equal(await page.locator('#limitText').textContent(), '限时 02:00');
   await page.screenshot({
-    path: path.join(__dirname, 'screenshots', '10-packaged.png'),
+    path: path.join(__dirname, 'screenshots', '13-packaged.png'),
     omitBackground: true,
   });
 
   await page.locator('#modeExam').click();
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(600);
+  await skipGuide(page);
   assert.equal(await page.locator('#countdown').textContent(), '30:00');
   assert.deepEqual(
     await page.locator('.chip-name').allTextContents(),
     ['写作', '听力', '收卡', '阅读', '翻译'],
   );
 
+  await page.locator('#simSwitch').click();
+  await page.waitForTimeout(600);
+  assert.equal(await page.locator('#countdown').textContent(), '08:55:00');
+  assert.equal(await page.locator('#totalTime').textContent(), '2:25:00');
+
   await page.locator('#modeReading').click();
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(600);
+  await skipGuide(page);
   assert.equal(await page.locator('#totalTime').textContent(), '40:00');
-  assert.equal(await page.locator('#totalLabel').textContent(), '阅读剩余');
   assert.deepEqual(
     await page.locator('.chip-name').allTextContents(),
     ['仔细', '长篇', '选词'],
   );
-  await page.locator('#settingsBtn').click();
-  await page.waitForTimeout(250);
-  assert.equal(await page.locator('#minutes-combined').inputValue(), '20');
-  await page.locator('#settingsCloseBtn').click();
-  await page.waitForTimeout(200);
-
-  await page.locator('#modeExam').click();
-  await page.waitForTimeout(350);
 
   await app.close();
-  await new Promise((resolve) => setTimeout(resolve, 600));
+  await new Promise((resolve) => setTimeout(resolve, 650));
 
   ({ app, page } = await launch());
-  assert.equal(await page.locator('#app').getAttribute('data-mode'), 'exam');
+  assert.equal(await page.locator('#app').getAttribute('data-mode'), 'reading');
+  assert.equal(await page.locator('#totalTime').textContent(), '40:00');
   await page.locator('#modePractice').click();
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(600);
   assert.equal(await page.locator('#limitText').textContent(), '限时 02:00');
   assert.equal(await page.locator('#pinBtn').getAttribute('aria-pressed'), 'true');
 
