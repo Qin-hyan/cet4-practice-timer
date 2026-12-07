@@ -40,6 +40,8 @@
 
 在 [Releases](../../releases) 下载 `CET4-Practice-Timer-win32-x64.zip`，解压到任意盘符或目录即可使用，无需安装。首次运行会生成使用引导。
 
+> **不要下载 Release 里的 “Source code (zip / tar.gz)”**：那是 GitHub 为 tag 自动生成的源码快照，不能直接运行。请下载附件 `CET4-Practice-Timer-win32-x64.zip`。
+
 如果 Windows 提示未知发布者，选择「更多信息 → 仍要运行」。应用不联网、不收集数据。
 
 ## 三种模式

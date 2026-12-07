@@ -10,6 +10,8 @@
 
 解压到任意目录，双击 `CET4-Practice-Timer.exe` 运行。不要只复制 exe，Electron 应用需要同目录的 `resources`、`locales` 和 dll 文件。
 
+> Release 页面的 “Source code (zip / tar.gz)” 是 GitHub 自动生成的源码快照，不能直接运行；请下载附件 `CET4-Practice-Timer-win32-x64.zip`。
+
 ## 功能
 
 - 考试模式：写作 30 / 听力 25 / 收答题卡一 5 / 阅读 40 / 翻译 30 分钟。
