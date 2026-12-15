@@ -11,8 +11,8 @@ const exePath = process.env.CET4_TEST_EXE
   : path.resolve(
       rootDir,
       '..',
-      '四级练习计时器',
-      'CET4-Practice-Timer.exe',
+      'CET-4-6练习计时器',
+      'CET46-Practice-Timer.exe',
     );
 const testDataDir = path.join(rootDir, '.packaged-test-data');
 
@@ -60,7 +60,7 @@ async function skipGuide(page) {
     };
   });
   assert.equal(info.alwaysOnTop, true);
-  assert.equal(info.title, '四级练习计时器');
+  assert.equal(info.title, 'CET-4/6练习计时器');
   assert.deepEqual(
     { width: info.contentBounds.width, height: info.contentBounds.height },
     { width: 376, height: 424 },
@@ -95,6 +95,11 @@ async function skipGuide(page) {
   await page.waitForTimeout(600);
   assert.equal(await page.locator('#countdown').textContent(), '08:55:00');
   assert.equal(await page.locator('#totalTime').textContent(), '2:25:00');
+
+  await page.locator('#examLevelCet6').click();
+  await page.waitForTimeout(600);
+  assert.equal(await page.locator('#countdown').textContent(), '14:55:00');
+  assert.equal(await page.locator('#totalTime').textContent(), '2:30:00');
 
   await page.locator('#modeReading').click();
   await page.waitForTimeout(600);

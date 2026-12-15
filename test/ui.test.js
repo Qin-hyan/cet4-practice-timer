@@ -331,6 +331,25 @@ async function run() {
     'long',
   ]);
 
+  // 阅读精练全流程可以退出
+  await page.locator('#flowBtn').click();
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('#flowLabel').textContent(), '退出全流程');
+  assert.equal(
+    await page.locator('#app').evaluate(() => session.flow),
+    true,
+  );
+  await page.locator('#flowBtn').click();
+  await page.waitForTimeout(350);
+  assert.equal(
+    await page.locator('#app').evaluate(() => session.flow),
+    false,
+  );
+  assert.equal(await page.locator('#flowLabel').textContent(), '全流程');
+  assert.equal(await page.locator('#app').getAttribute('data-state'), 'paused');
+  await page.locator('#resetBtn').click();
+  await page.waitForTimeout(250);
+
   // 10 分钟换篇提醒
   await page.locator('.module-chip[data-id="careful"]').click();
   await setClockOffset(page, 0);
@@ -492,6 +511,14 @@ async function run() {
     '阅读',
     '翻译',
   ]);
+  assert.deepEqual(await page.locator('.chip-time').allTextContents(), [
+    '8:55',
+    '9:10',
+    '9:40',
+    '10:05',
+    '10:10',
+    '10:50',
+  ]);
   await screenshot(page, '09-simulation.png');
 
   await setClockOffset(page, 0);
@@ -501,13 +528,36 @@ async function run() {
     await page.locator('#glassOverlay').evaluate((node) => node.classList.contains('show')),
     true,
   );
-  assert.match(await page.locator('#glassMessage').textContent(), /你收到了卷子/);
+  assert.match(await page.locator('#glassMessage').textContent(), /等待监考员发卷/);
   assert.equal(await page.locator('#timerCaption').textContent(), '考试模式');
   await screenshot(page, '10-sim-intro.png');
 
   await setClockOffset(page, 300);
   await page.waitForTimeout(500);
   assert.match(await page.locator('#countdown').textContent(), /^09:00:/);
+  assert.match(await page.locator('#glassMessage').textContent(), /发放答题卡/);
+
+  // 9:05 收到试题提醒
+  await setClockOffset(page, 600);
+  await page.waitForTimeout(500);
+  assert.match(await page.locator('#countdown').textContent(), /^09:05:/);
+  assert.match(
+    await page.locator('#glassMessage').textContent(),
+    /收到试题，作文在最后一面，准备写作文前先检查准考证号是否正确填涂、准备填写的答题卡是否为答题卡1/,
+  );
+  assert.equal(
+    await page.locator('.module-chip.active .chip-name').textContent(),
+    '候考',
+  );
+
+  // 9:10 开始写作
+  await setClockOffset(page, 900);
+  await page.waitForTimeout(500);
+  assert.equal(
+    await page.locator('.module-chip.active .chip-name').textContent(),
+    '写作',
+  );
+  assert.match(await page.locator('#glassMessage').textContent(), /请开始写作文/);
 
   await setClockOffset(page, 2400);
   await page.waitForTimeout(500);
@@ -567,6 +617,104 @@ async function run() {
   assert.equal(finished.glass, false);
   await screenshot(page, '12-sim-finished.png');
 
+  // CET-6 考场模拟（下午场）
+  await page.locator('#examLevelCet6').click();
+  await page.waitForTimeout(550);
+  assert.equal(await page.locator('#countdown').textContent(), '14:55:00');
+  assert.equal(await page.locator('#totalTime').textContent(), '2:30:00');
+  assert.deepEqual(await page.locator('.chip-time').allTextContents(), [
+    '14:55',
+    '15:10',
+    '15:40',
+    '16:10',
+    '16:15',
+    '16:55',
+  ]);
+  await setClockOffset(page, 0);
+  await page.locator('#toggleBtn').click();
+  await page.waitForTimeout(900);
+  assert.match(await page.locator('#glassMessage').textContent(), /等待监考员发卷/);
+
+  await setClockOffset(page, 300);
+  await page.waitForTimeout(500);
+  assert.match(await page.locator('#countdown').textContent(), /^15:00:/);
+
+  await setClockOffset(page, 600);
+  await page.waitForTimeout(500);
+  assert.match(
+    await page.locator('#glassMessage').textContent(),
+    /收到试题，作文在最后一面/,
+  );
+
+  await setClockOffset(page, 900);
+  await page.waitForTimeout(500);
+  assert.equal(
+    await page.locator('.module-chip.active .chip-name').textContent(),
+    '写作',
+  );
+
+  await setClockOffset(page, 2700);
+  await page.waitForTimeout(500);
+  assert.equal(
+    await page.locator('.module-chip.active .chip-name').textContent(),
+    '听力',
+  );
+
+  await setClockOffset(page, 4500);
+  await page.waitForTimeout(500);
+  assert.equal(
+    await page.locator('.module-chip.active .chip-name').textContent(),
+    '收卡',
+  );
+
+  await setClockOffset(page, 4800);
+  await page.waitForTimeout(500);
+  assert.equal(
+    await page.locator('.module-chip.active .chip-name').textContent(),
+    '阅读',
+  );
+
+  await setClockOffset(page, 8700);
+  await page.waitForTimeout(500);
+  assert.match(await page.locator('#glassMessage').textContent(), /最后 5 分钟/);
+
+  await setClockOffset(page, 9000);
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator('#countdown').textContent(), '17:25:00');
+  assert.equal(await page.locator('#app').getAttribute('data-state'), 'finished');
+  await screenshot(page, '13-sim-cet6.png');
+
+  // CET-6 普通考试模式：总 135 分钟，听力 30 分钟
+  await page.locator('#simSwitch').click();
+  await page.waitForTimeout(550);
+  assert.equal(await page.locator('#totalTime').textContent(), '2:15:00');
+  assert.equal(await page.locator('#countdown').textContent(), '30:00');
+  assert.deepEqual(await page.locator('.chip-time').allTextContents(), [
+    '30:00',
+    '30:00',
+    '05:00',
+    '40:00',
+    '30:00',
+  ]);
+  await page.locator('#examLevelCet4').click();
+  await page.waitForTimeout(550);
+  assert.equal(await page.locator('#totalTime').textContent(), '2:10:00');
+  assert.deepEqual(await page.locator('.chip-time').allTextContents(), [
+    '30:00',
+    '25:00',
+    '05:00',
+    '40:00',
+    '30:00',
+  ]);
+
+  // 以 CET-6 考场模拟状态验证持久化
+  await page.locator('#examLevelCet6').click();
+  await page.waitForTimeout(500);
+  await page.locator('#simSwitch').click();
+  await page.waitForTimeout(550);
+  assert.equal(await page.locator('#countdown').textContent(), '14:55:00');
+  assert.equal(await page.locator('#totalTime').textContent(), '2:30:00');
+
   // 设置持久化
   await openSettings(page);
   await setSwitch(page, '#shakeSwitch', false);
@@ -581,8 +729,11 @@ async function run() {
 
   ({ app, page, pageErrors } = await launchApp());
   assert.equal(await page.locator('#app').getAttribute('data-mode'), 'exam');
-  assert.equal(await page.locator('#countdown').textContent(), '08:55:00');
+  assert.equal(await page.locator('#countdown').textContent(), '14:55:00');
   assert.equal(await guideVisible(page), false, 'guides should stay dismissed');
+  const persisted = readSettingsFile();
+  assert.equal(persisted.examLevel, 'cet6');
+  assert.equal(persisted.examSimulation, true);
   await openSettings(page);
   assert.equal(await page.locator('#minutes-translation').inputValue(), '7');
   assert.equal(await page.locator('#shakeSwitch').getAttribute('aria-checked'), 'false');
