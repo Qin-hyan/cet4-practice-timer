@@ -39,142 +39,317 @@ const TASK_BY_ID = Object.freeze(
   Object.fromEntries(PRACTICE_TASKS.map((task) => [task.id, task])),
 );
 
-// 四级官方流程（9:10 开考 → 11:20 结束，共 130 分钟）
-const EXAM_PHASES = Object.freeze([
-  Object.freeze({
-    id: 'writing',
-    name: '写作',
-    short: '写作',
-    minutes: 30,
-    hint: '作文写在答题卡一',
-  }),
-  Object.freeze({
-    id: 'listening',
-    name: '听力',
-    short: '听力',
-    minutes: 25,
-    hint: '边听边涂，结束即收答题卡一',
-  }),
-  Object.freeze({
-    id: 'collect',
-    name: '收答题卡一',
-    short: '收卡',
-    minutes: 5,
-    hint: '停止作答，等待监考收卡',
-  }),
-  Object.freeze({
-    id: 'reading',
-    name: '阅读理解',
-    short: '阅读',
-    minutes: 40,
-    hint: '选词填空 → 长篇阅读 → 仔细阅读',
-  }),
-  Object.freeze({
-    id: 'translation',
-    name: '翻译',
-    short: '翻译',
-    minutes: 30,
-    hint: '汉译英段落翻译',
-  }),
-]);
+const EXAM_LEVELS = Object.freeze({
+  cet4: 'CET-4',
+  cet6: 'CET-6',
+});
 
-const EXAM_TOTAL_MINUTES = 130;
-const SIM_START_SECONDS = 8 * 3600 + 55 * 60;
-const SIM_TOTAL_MS = 8700 * 1000;
-const SIM_PHASES = Object.freeze([
-  Object.freeze({
-    id: 'waiting',
-    name: '候考',
-    short: '候考',
-    hint: '收到卷子，先浏览试题',
-    startMs: 0,
-    durationMs: 300 * 1000,
+const EXAM_DEFINITIONS = Object.freeze({
+  cet4: Object.freeze({
+    id: 'cet4',
+    label: 'CET-4',
+    totalMinutes: 130,
+    phases: Object.freeze([
+      Object.freeze({
+        id: 'writing',
+        name: '写作',
+        short: '写作',
+        minutes: 30,
+        hint: '作文写在答题卡一',
+      }),
+      Object.freeze({
+        id: 'listening',
+        name: '听力',
+        short: '听力',
+        minutes: 25,
+        hint: '边听边涂，结束即收答题卡一',
+      }),
+      Object.freeze({
+        id: 'collect',
+        name: '收答题卡一',
+        short: '收卡',
+        minutes: 5,
+        hint: '停止作答，等待监考收卡',
+      }),
+      Object.freeze({
+        id: 'reading',
+        name: '阅读理解',
+        short: '阅读',
+        minutes: 40,
+        hint: '选词填空 → 长篇阅读 → 仔细阅读',
+      }),
+      Object.freeze({
+        id: 'translation',
+        name: '翻译',
+        short: '翻译',
+        minutes: 30,
+        hint: '汉译英段落翻译',
+      }),
+    ]),
+    simulation: Object.freeze({
+      startSeconds: 8 * 3600 + 55 * 60,
+      totalMs: 8700 * 1000,
+      phases: Object.freeze([
+        Object.freeze({
+          id: 'waiting',
+          name: '候考',
+          short: '候考',
+          hint: '等待发卷',
+          startMs: 0,
+          durationMs: 900 * 1000,
+        }),
+        Object.freeze({
+          id: 'writing',
+          name: '写作',
+          short: '写作',
+          hint: '9:10—9:40 写作',
+          startMs: 900 * 1000,
+          durationMs: 1800 * 1000,
+        }),
+        Object.freeze({
+          id: 'listening',
+          name: '听力',
+          short: '听力',
+          hint: '9:40—10:05 听力',
+          startMs: 2700 * 1000,
+          durationMs: 1500 * 1000,
+        }),
+        Object.freeze({
+          id: 'collect',
+          name: '收答题卡一',
+          short: '收卡',
+          hint: '10:05—10:10 收卷',
+          startMs: 4200 * 1000,
+          durationMs: 300 * 1000,
+        }),
+        Object.freeze({
+          id: 'reading',
+          name: '阅读理解',
+          short: '阅读',
+          hint: '10:10—10:50 阅读',
+          startMs: 4500 * 1000,
+          durationMs: 2400 * 1000,
+        }),
+        Object.freeze({
+          id: 'translation',
+          name: '翻译',
+          short: '翻译',
+          hint: '10:50—11:20 翻译',
+          startMs: 6900 * 1000,
+          durationMs: 1800 * 1000,
+        }),
+      ]),
+      events: Object.freeze([
+        Object.freeze({
+          at: 0,
+          type: 'intro',
+          text: '请将准考证、身份证放在桌面，调整耳机，等待监考员发卷。',
+        }),
+        Object.freeze({
+          at: 300 * 1000,
+          type: 'distribute',
+          text: '现在开始发放答题卡和试题册，请核对条形码并填写个人信息。',
+        }),
+        Object.freeze({
+          at: 600 * 1000,
+          type: 'paper',
+          text: '收到试题，作文在最后一面，准备写作文前先检查准考证号是否正确填涂、准备填写的答题卡是否为答题卡1',
+        }),
+        Object.freeze({ at: 900 * 1000, type: 'writing' }),
+        Object.freeze({
+          at: 2400 * 1000,
+          type: 'warning',
+          text: '还有五分钟开始听力',
+        }),
+        Object.freeze({
+          at: 2700 * 1000,
+          type: 'listening',
+          text: '请开始做听力',
+        }),
+        Object.freeze({
+          at: 4200 * 1000,
+          type: 'collect',
+          text: '现在请开始浏览阅读部分，不要动笔',
+        }),
+        Object.freeze({
+          at: 4500 * 1000,
+          type: 'reading',
+          text: '请开始做阅读',
+        }),
+        Object.freeze({
+          at: 6900 * 1000,
+          type: 'translation',
+          text: '请开始做翻译',
+        }),
+        Object.freeze({
+          at: 7800 * 1000,
+          type: 'warning',
+          text: '距离考试结束还有 15 分钟',
+        }),
+        Object.freeze({
+          at: 8400 * 1000,
+          type: 'warning',
+          text: '最后 5 分钟，请检查答题卡填涂',
+        }),
+        Object.freeze({ at: 8700 * 1000, type: 'finish' }),
+      ]),
+    }),
   }),
-  Object.freeze({
-    id: 'writing',
-    name: '写作',
-    short: '写作',
-    hint: '9:00—9:40 写作',
-    startMs: 300 * 1000,
-    durationMs: 2400 * 1000,
+  cet6: Object.freeze({
+    id: 'cet6',
+    label: 'CET-6',
+    totalMinutes: 135,
+    phases: Object.freeze([
+      Object.freeze({
+        id: 'writing',
+        name: '写作',
+        short: '写作',
+        minutes: 30,
+        hint: '作文写在答题卡一',
+      }),
+      Object.freeze({
+        id: 'listening',
+        name: '听力',
+        short: '听力',
+        minutes: 30,
+        hint: '边听边涂，结束即收答题卡一',
+      }),
+      Object.freeze({
+        id: 'collect',
+        name: '收答题卡一',
+        short: '收卡',
+        minutes: 5,
+        hint: '停止作答，等待监考收卡',
+      }),
+      Object.freeze({
+        id: 'reading',
+        name: '阅读理解',
+        short: '阅读',
+        minutes: 40,
+        hint: '选词填空 → 长篇阅读 → 仔细阅读',
+      }),
+      Object.freeze({
+        id: 'translation',
+        name: '翻译',
+        short: '翻译',
+        minutes: 30,
+        hint: '汉译英段落翻译',
+      }),
+    ]),
+    simulation: Object.freeze({
+      startSeconds: 14 * 3600 + 55 * 60,
+      totalMs: 9000 * 1000,
+      phases: Object.freeze([
+        Object.freeze({
+          id: 'waiting',
+          name: '候考',
+          short: '候考',
+          hint: '等待发卷',
+          startMs: 0,
+          durationMs: 900 * 1000,
+        }),
+        Object.freeze({
+          id: 'writing',
+          name: '写作',
+          short: '写作',
+          hint: '15:10—15:40 写作',
+          startMs: 900 * 1000,
+          durationMs: 1800 * 1000,
+        }),
+        Object.freeze({
+          id: 'listening',
+          name: '听力',
+          short: '听力',
+          hint: '15:40—16:10 听力',
+          startMs: 2700 * 1000,
+          durationMs: 1800 * 1000,
+        }),
+        Object.freeze({
+          id: 'collect',
+          name: '收答题卡一',
+          short: '收卡',
+          hint: '16:10—16:15 收卷',
+          startMs: 4500 * 1000,
+          durationMs: 300 * 1000,
+        }),
+        Object.freeze({
+          id: 'reading',
+          name: '阅读理解',
+          short: '阅读',
+          hint: '16:15—16:55 阅读',
+          startMs: 4800 * 1000,
+          durationMs: 2400 * 1000,
+        }),
+        Object.freeze({
+          id: 'translation',
+          name: '翻译',
+          short: '翻译',
+          hint: '16:55—17:25 翻译',
+          startMs: 7200 * 1000,
+          durationMs: 1800 * 1000,
+        }),
+      ]),
+      events: Object.freeze([
+        Object.freeze({
+          at: 0,
+          type: 'intro',
+          text: '请将准考证、身份证放在桌面，调整耳机，等待监考员发卷。',
+        }),
+        Object.freeze({
+          at: 300 * 1000,
+          type: 'distribute',
+          text: '现在开始发放答题卡和试题册，请核对条形码并填写个人信息。',
+        }),
+        Object.freeze({
+          at: 600 * 1000,
+          type: 'paper',
+          text: '收到试题，作文在最后一面，准备写作文前先检查准考证号是否正确填涂、准备填写的答题卡是否为答题卡1',
+        }),
+        Object.freeze({ at: 900 * 1000, type: 'writing' }),
+        Object.freeze({
+          at: 2400 * 1000,
+          type: 'warning',
+          text: '还有五分钟开始听力',
+        }),
+        Object.freeze({
+          at: 2700 * 1000,
+          type: 'listening',
+          text: '请开始做听力',
+        }),
+        Object.freeze({
+          at: 4500 * 1000,
+          type: 'collect',
+          text: '现在请开始浏览阅读部分，不要动笔',
+        }),
+        Object.freeze({
+          at: 4800 * 1000,
+          type: 'reading',
+          text: '请开始做阅读',
+        }),
+        Object.freeze({
+          at: 7200 * 1000,
+          type: 'translation',
+          text: '请开始做翻译',
+        }),
+        Object.freeze({
+          at: 8100 * 1000,
+          type: 'warning',
+          text: '距离考试结束还有 15 分钟',
+        }),
+        Object.freeze({
+          at: 8700 * 1000,
+          type: 'warning',
+          text: '最后 5 分钟，请检查答题卡填涂',
+        }),
+        Object.freeze({ at: 9000 * 1000, type: 'finish' }),
+      ]),
+    }),
   }),
-  Object.freeze({
-    id: 'listening',
-    name: '听力',
-    short: '听力',
-    hint: '9:40—10:05 听力',
-    startMs: 2700 * 1000,
-    durationMs: 1500 * 1000,
-  }),
-  Object.freeze({
-    id: 'collect',
-    name: '收答题卡一',
-    short: '收卡',
-    hint: '10:05—10:10 收卷',
-    startMs: 4200 * 1000,
-    durationMs: 300 * 1000,
-  }),
-  Object.freeze({
-    id: 'reading',
-    name: '阅读理解',
-    short: '阅读',
-    hint: '10:10—10:50 阅读',
-    startMs: 4500 * 1000,
-    durationMs: 2400 * 1000,
-  }),
-  Object.freeze({
-    id: 'translation',
-    name: '翻译',
-    short: '翻译',
-    hint: '10:50—11:20 翻译',
-    startMs: 6900 * 1000,
-    durationMs: 1800 * 1000,
-  }),
-]);
-const SIM_EVENTS = Object.freeze([
-  Object.freeze({
-    at: 0,
-    type: 'intro',
-    text: '你收到了卷子，请不要动笔，先浏览试题，听到象征考试开始的铃声，再开始动笔。',
-  }),
-  Object.freeze({ at: 300 * 1000, type: 'bell' }),
-  Object.freeze({
-    at: 2400 * 1000,
-    type: 'warning',
-    text: '还有五分钟开始听力',
-  }),
-  Object.freeze({
-    at: 2700 * 1000,
-    type: 'listening',
-    text: '请开始做听力',
-  }),
-  Object.freeze({
-    at: 4200 * 1000,
-    type: 'collect',
-    text: '现在请开始浏览阅读部分，不要动笔',
-  }),
-  Object.freeze({
-    at: 4500 * 1000,
-    type: 'reading',
-    text: '请开始做阅读',
-  }),
-  Object.freeze({
-    at: 6900 * 1000,
-    type: 'translation',
-    text: '请开始做翻译',
-  }),
-  Object.freeze({
-    at: 7800 * 1000,
-    type: 'warning',
-    text: '距离考试结束还有 15 分钟',
-  }),
-  Object.freeze({
-    at: 8400 * 1000,
-    type: 'warning',
-    text: '最后 5 分钟，请检查答题卡填涂',
-  }),
-  Object.freeze({ at: 8700 * 1000, type: 'finish' }),
-]);
+});
+
+function getExamDefinition(level = settings.examLevel) {
+  return EXAM_DEFINITIONS[level] || EXAM_DEFINITIONS.cet4;
+}
 const READING_DEFAULT_MINUTES = Object.freeze({
   combined: 20,
   single1: 10,
@@ -215,6 +390,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   readingMidpointEnabled: true,
   readingOverWarningSuppressed: false,
   examSimulation: false,
+  examLevel: 'cet4',
   seenGuides: { exam: false, practice: false, reading: false },
   alwaysOnTop: true,
   soundEnabled: true,
@@ -279,7 +455,11 @@ const els = {
   simSwitch: document.getElementById('simSwitch'),
   moduleBar: document.getElementById('moduleBar'),
   moduleHint: document.getElementById('moduleHint'),
+  examLevelSwitch: document.getElementById('examLevelSwitch'),
+  examLevelCet4: document.getElementById('examLevelCet4'),
+  examLevelCet6: document.getElementById('examLevelCet6'),
   flowBtn: document.getElementById('flowBtn'),
+  flowLabel: document.getElementById('flowLabel'),
   pinBtn: document.getElementById('pinBtn'),
   settingsBtn: document.getElementById('settingsBtn'),
   closeBtn: document.getElementById('closeBtn'),
@@ -384,17 +564,17 @@ const GUIDES = Object.freeze({
     Object.freeze({
       selector: '.mode-tabs',
       title: '考试模式',
-      text: '完整 130 分钟四级流程，按部分自动推进。',
+      text: 'CET-4 130 分钟 / CET-6 135 分钟真实流程，按部分自动推进。',
     }),
     Object.freeze({
       selector: '#simToggleWrap',
       title: '考场模拟版',
-      text: '打开「考场模拟」会从 8:55 模拟到 11:20，包含发卷、收卷、换段和最后 15/5 分钟提醒。',
+      text: '打开「考场模拟」后，CET-4 从 8:55、CET-6 从 14:55 开始，包含发卷、收卷、换段和最后 15/5 分钟提醒。',
     }),
     Object.freeze({
       selector: '.module-bar',
       title: '五个部分',
-      text: '写作、听力、收答题卡一、阅读、翻译；上方显示整场总剩余。',
+      text: '写作、听力、收答题卡一、阅读、翻译；模块条右侧可切换 CET-4 / CET-6，上方显示整场总剩余。',
     }),
     Object.freeze({
       selector: '#toggleBtn',
@@ -595,6 +775,7 @@ function sanitizeSettings(raw = {}) {
       typeof raw.examSimulation === 'boolean'
         ? raw.examSimulation
         : DEFAULT_SETTINGS.examSimulation,
+    examLevel: raw.examLevel === 'cet6' ? 'cet6' : 'cet4',
     seenGuides: sanitizeSeenGuides(raw.seenGuides),
     alwaysOnTop:
       typeof raw.alwaysOnTop === 'boolean'
@@ -680,7 +861,9 @@ function createReadingModules() {
 }
 
 function createSimulationSession() {
-  const modules = SIM_PHASES.map((phase) => ({
+  const definition = getExamDefinition();
+  const config = definition.simulation;
+  const modules = config.phases.map((phase) => ({
     ...phase,
     elapsedMs: 0,
     alertFired: false,
@@ -689,14 +872,16 @@ function createSimulationSession() {
   return {
     mode: 'exam',
     simulation: true,
+    examLevel: definition.id,
+    simConfig: config,
     modules,
     activeIndex: 0,
     running: false,
     finished: false,
     flow: false,
     lastTick: 0,
-    totalMs: SIM_TOTAL_MS,
-    totalRemainingMs: SIM_TOTAL_MS,
+    totalMs: config.totalMs,
+    totalRemainingMs: config.totalMs,
     warned30: false,
     simElapsedMs: 0,
     simEventIndex: 0,
@@ -713,12 +898,13 @@ function createSession(mode) {
     return createSimulationSession();
   }
 
-  const definitions = isExam ? EXAM_PHASES : PRACTICE_TASKS;
+  const definition = isExam ? getExamDefinition() : null;
+  const definitions = isExam ? definition.phases : PRACTICE_TASKS;
   const definitionById = new Map(definitions.map((item) => [item.id, item]));
   const minutesById = new Map();
 
   if (isExam) {
-    EXAM_PHASES.forEach((phase) => minutesById.set(phase.id, phase.minutes));
+    definition.phases.forEach((phase) => minutesById.set(phase.id, phase.minutes));
   } else if (!isReading) {
     PRACTICE_TASKS.forEach((task, index) =>
       minutesById.set(task.id, settings.taskMinutes[index]),
@@ -726,7 +912,7 @@ function createSession(mode) {
   }
 
   const order = isExam
-    ? EXAM_PHASES.map((phase) => phase.id)
+    ? definition.phases.map((phase) => phase.id)
     : isReading
       ? []
       : settings.practiceOrder.filter((id) => definitionById.has(id));
@@ -750,11 +936,12 @@ function createSession(mode) {
       });
 
   const totalMs = isExam
-    ? EXAM_TOTAL_MINUTES * 60 * 1000
+    ? definition.totalMinutes * 60 * 1000
     : modules.reduce((sum, module) => sum + module.durationMs, 0);
 
   return {
     mode,
+    examLevel: isExam ? definition.id : undefined,
     modules,
     activeIndex: 0,
     running: false,
@@ -1027,7 +1214,7 @@ function shakeTwice() {
 
 function updateSimulationPhase() {
   let index = 0;
-  SIM_PHASES.forEach((phase, phaseIndex) => {
+  session.simConfig.phases.forEach((phase, phaseIndex) => {
     if (session.simElapsedMs >= phase.startMs) index = phaseIndex;
   });
   session.activeIndex = index;
@@ -1042,6 +1229,17 @@ function fireSimulationEvent(event) {
       break;
     case 'bell':
       if (settings.soundEnabled) playAlarm();
+      break;
+    case 'distribute':
+      if (settings.soundEnabled) playAlarm();
+      showGlass(event.text, 5600);
+      break;
+    case 'paper':
+      showGlass(event.text, 5600);
+      break;
+    case 'writing':
+      if (settings.soundEnabled) playAlarm();
+      showGlass('请开始写作文', 1800);
       break;
     case 'warning':
       if (settings.soundEnabled) playWarning();
@@ -1081,12 +1279,12 @@ function applySimulationDelta(delta) {
 
   const previous = session.simElapsedMs;
   session.simElapsedMs = Math.min(
-    SIM_TOTAL_MS,
+    session.simConfig.totalMs,
     session.simElapsedMs + delta,
   );
 
-  while (session.simEventIndex < SIM_EVENTS.length) {
-    const event = SIM_EVENTS[session.simEventIndex];
+  while (session.simEventIndex < session.simConfig.events.length) {
+    const event = session.simConfig.events[session.simEventIndex];
     if (event.at > session.simElapsedMs) break;
     session.simEventIndex += 1;
     fireSimulationEvent(event);
@@ -1095,14 +1293,14 @@ function applySimulationDelta(delta) {
 
   updateSimulationPhase();
 
-  if (session.simElapsedMs >= SIM_TOTAL_MS && !session.finished) {
+  if (session.simElapsedMs >= session.simConfig.totalMs && !session.finished) {
     finishSimulation();
   }
 }
 
 function finishSimulation() {
   if (!session || !session.simulation || session.finished) return;
-  session.simElapsedMs = SIM_TOTAL_MS;
+  session.simElapsedMs = session.simConfig.totalMs;
   session.totalRemainingMs = 0;
   updateSimulationPhase();
   session.running = false;
@@ -1119,7 +1317,7 @@ function maybeStartSimulationIntro() {
   if (!session || !session.simulation || session.introFired) return;
   session.introFired = true;
   session.simEventIndex = 1;
-  fireSimulationEvent(SIM_EVENTS[0]);
+  fireSimulationEvent(session.simConfig.events[0]);
 }
 
 function applyDelta(delta) {
@@ -1215,6 +1413,9 @@ function renderModeTabs() {
   );
   els.simToggleWrap.classList.toggle('hidden', mode !== 'exam');
   els.simSwitch.setAttribute('aria-checked', String(settings.examSimulation));
+  els.examLevelSwitch.classList.toggle('hidden', mode !== 'exam');
+  els.examLevelCet4.classList.toggle('active', settings.examLevel === 'cet4');
+  els.examLevelCet6.classList.toggle('active', settings.examLevel === 'cet6');
   els.flowBtn.classList.toggle('hidden', mode === 'exam');
 }
 
@@ -1280,7 +1481,7 @@ function renderSimulationChips() {
     const done = session.simElapsedMs >= end;
     const active = index === session.activeIndex;
     const startClock = formatWallShort(
-      SIM_START_SECONDS + phase.startMs / 1000,
+      session.simConfig.startSeconds + phase.startMs / 1000,
     );
 
     chip.time.textContent = startClock;
@@ -1299,6 +1500,9 @@ function render() {
   if (!session) return;
 
   const sim = session.simulation === true;
+  const examDefinition = getExamDefinition(
+    session.examLevel || settings.examLevel,
+  );
   const module = activeModule();
   const state = sessionState();
   const simElapsed = sim ? session.simElapsedMs : 0;
@@ -1343,8 +1547,12 @@ function render() {
   );
   const focusMode = session.running && !settingsOpen;
   els.app.classList.toggle('is-focus', focusMode);
+  els.app.classList.toggle(
+    'flow-active',
+    focusMode && session.flow && !session.finished,
+  );
   els.countdown.textContent = sim
-    ? formatWallClock(SIM_START_SECONDS + simElapsed / 1000)
+    ? formatWallClock(session.simConfig.startSeconds + simElapsed / 1000)
     : session.mode === 'exam'
       ? formatCountdown(clockMs)
       : formatElapsed(clockMs);
@@ -1360,7 +1568,7 @@ function render() {
     els.timerCaption.textContent =
       session.mode === 'exam' ? '考试模式' : module.short;
   } else if (sim) {
-    els.timerCaption.textContent = `考场模拟 · ${module.name}${
+    els.timerCaption.textContent = `考场模拟 ${examDefinition.label} · ${module.name}${
       session.running ? ' · 进行中' : session.simElapsedMs > 0 ? ' · 已暂停' : ' · 待开始'
     }`;
   } else if (session.mode === 'exam') {
@@ -1453,9 +1661,13 @@ function render() {
   );
 
   els.moduleHint.textContent = sim
-    ? '考场模拟 · 8:55—11:20'
+    ? `考场模拟 · ${examDefinition.label} ${formatWallShort(
+        session.simConfig.startSeconds,
+      )}—${formatWallShort(
+        session.simConfig.startSeconds + session.simConfig.totalMs / 1000,
+      )}`
     : session.mode === 'exam'
-      ? '官方流程 · 共 130 分钟'
+      ? `官方流程 · ${examDefinition.label} ${examDefinition.totalMinutes} 分钟`
       : session.mode === 'reading'
         ? session.running && session.flow
           ? '阅读精练进行中 · 到点自动切换'
@@ -1463,9 +1675,14 @@ function render() {
         : session.running && session.flow
           ? '全流程进行中 · 到点自动切换'
           : '拖动排序 · 点击选择模块';
-  els.flowBtn.disabled = session.running && session.flow;
-  els.flowBtn.title =
-    session.running && session.flow ? '全流程进行中' : '从第一个未完成模块自动计时';
+  const flowActive = session.flow && !session.finished;
+  els.flowBtn.disabled = false;
+  els.flowBtn.classList.toggle('is-active', flowActive);
+  els.flowBtn.setAttribute('aria-pressed', String(flowActive));
+  els.flowLabel.textContent = flowActive ? '退出全流程' : '全流程';
+  els.flowBtn.title = flowActive
+    ? '退出全流程，改为手动计时'
+    : '从第一个未完成模块自动计时';
 
   renderModeTabs();
   if (sim) {
@@ -1495,11 +1712,11 @@ function render() {
     session.activeIndex >= session.modules.length - 1 ||
     (session.mode !== 'exam' && session.running && session.flow);
 
-  let title = '四级练习计时器';
+  let title = 'CET-4/6练习计时器';
   if (session.running) {
-    title = `${els.countdown.textContent} · 四级练习计时器`;
+    title = `${els.countdown.textContent} · CET-4/6练习计时器`;
   } else if (showTotal && session.warned30) {
-    title = '还剩 30 分钟 · 四级练习计时器';
+    title = '还剩 30 分钟 · CET-4/6练习计时器';
   }
   document.title = title;
 }
@@ -1586,7 +1803,6 @@ function toggleTimer() {
 
 function selectModule(index) {
   if (!session || session.mode === 'exam' || session.finished) return;
-  if (session.running && session.flow) return;
   if (index < 0 || index >= session.modules.length) return;
   if (index === session.activeIndex) return;
 
@@ -1638,6 +1854,35 @@ function goToNext() {
 
   if (session.running && session.flow) return;
   selectModule(Math.min(session.activeIndex + 1, session.modules.length - 1));
+}
+
+function toggleFlow() {
+  if (!session || session.mode === 'exam' || settingsOpen) return;
+  if (session.flow && !session.finished) {
+    exitFlow();
+    return;
+  }
+  startFlow();
+}
+
+function exitFlow() {
+  if (!session || !session.flow || session.finished) return;
+
+  if (session.running) {
+    applyDelta(Math.max(0, Date.now() - session.lastTick));
+    session.lastTick = Date.now();
+  }
+
+  session.flow = false;
+  if (session.running) {
+    session.running = false;
+    session.lastTick = 0;
+  }
+  persistentShakeActive = false;
+  safeStopShake();
+  hideMidpointNotice();
+  render();
+  showToast('已退出全流程，可手动选择模块计时', 2600);
 }
 
 function startFlow() {
@@ -2492,9 +2737,10 @@ async function switchMode(mode) {
   buildModuleBar();
   render();
   await persistPatch({ mode });
+  const examDefinition = getExamDefinition();
   const message =
     mode === 'exam'
-      ? '考试模式 · 完整流程 130 分钟'
+      ? `考试模式 · ${examDefinition.label} ${examDefinition.totalMinutes} 分钟`
       : mode === 'reading'
         ? '阅读精练 · 40 分钟阅读预算'
         : '练习模式 · 考试四项';
@@ -2524,12 +2770,36 @@ async function toggleExamSimulation() {
   buildModuleBar();
   render();
   await persistPatch({ examSimulation: settings.examSimulation, mode: 'exam' });
+  const examDefinition = getExamDefinition();
+  const config = examDefinition.simulation;
   showToast(
     settings.examSimulation
-      ? '考场模拟已开启 · 8:55—11:20'
-      : '已切回普通考试模式',
+      ? `考场模拟已开启 · ${examDefinition.label} ${formatWallShort(
+          config.startSeconds,
+        )}—${formatWallShort(config.startSeconds + config.totalMs / 1000)}`
+      : `已切回普通考试模式 · ${examDefinition.label}`,
     2600,
   );
+}
+
+async function setExamLevel(level) {
+  if (!session || (level !== 'cet4' && level !== 'cet6')) return;
+  if (settings.examLevel === level && session.mode === 'exam') return;
+
+  hideGlass();
+  hideMidpointNotice();
+  settings.examLevel = level;
+  settings.mode = 'exam';
+  session = createSession('exam');
+  buildModuleBar();
+  render();
+  await persistPatch({ examLevel: level, mode: 'exam' });
+  const examDefinition = getExamDefinition(level);
+  showToast(
+    `${examDefinition.label} 已切换 · 考试 ${examDefinition.totalMinutes} 分钟`,
+    2600,
+  );
+  setTimeout(() => maybeShowGuide('exam'), 350);
 }
 
 function showMidpointNotice(module) {
@@ -2708,7 +2978,9 @@ function bindEvents() {
   els.modeReading.addEventListener('click', () => switchMode('reading'));
   els.totalSwitch.addEventListener('click', togglePracticeTotal);
   els.simSwitch.addEventListener('click', toggleExamSimulation);
-  els.flowBtn.addEventListener('click', startFlow);
+  els.examLevelCet4.addEventListener('click', () => setExamLevel('cet4'));
+  els.examLevelCet6.addEventListener('click', () => setExamLevel('cet6'));
+  els.flowBtn.addEventListener('click', toggleFlow);
 
   els.settingsCloseBtn.addEventListener('click', () => closeSettings());
   els.saveSettingsBtn.addEventListener('click', saveSettings);

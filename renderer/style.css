@@ -582,6 +582,28 @@ button:active {
   opacity: 0.45;
 }
 
+.flow-btn.is-active {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.exam-level {
+  margin-left: auto;
+  margin-right: 8px;
+  padding: 1px;
+}
+
+.exam-level .segment-btn {
+  padding: 2px 7px;
+  font-size: 9.5px;
+  line-height: 12px;
+}
+
+.exam-level.hidden {
+  display: none;
+}
+
 .flow-icon {
   width: 8px;
   height: 8px;
@@ -1717,6 +1739,25 @@ button:active {
   margin-top: 8px;
   opacity: 1;
   overflow: visible;
+}
+
+.app.is-focus.flow-active .module-section {
+  max-height: none;
+  flex-basis: auto;
+  margin-top: 6px;
+  overflow: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.app.is-focus.flow-active .module-bar,
+.app.is-focus.flow-active .module-hint {
+  display: none;
+}
+
+.app.is-focus.flow-active .module-head {
+  justify-content: center;
+  margin: 0;
 }
 
 .app.is-focus .toast {
