@@ -4,8 +4,9 @@ const { app, BrowserWindow, ipcMain, Menu, screen, dialog } = require('electron'
 const fs = require('node:fs');
 const path = require('node:path');
 
-const APP_NAME = '四级练习计时器';
-const APP_ID = 'com.cet4.practice-timer';
+const APP_NAME = 'CET46练习计时器';
+const DISPLAY_NAME = 'CET-4/6练习计时器';
+const APP_ID = 'com.cet46.practice-timer';
 const WINDOW_WIDTH = 376;
 const WINDOW_HEIGHT = 424;
 
@@ -48,6 +49,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   readingMidpointEnabled: true,
   readingOverWarningSuppressed: false,
   examSimulation: false,
+  examLevel: 'cet4',
   seenGuides: Object.freeze({ exam: false, practice: false, reading: false }),
   alwaysOnTop: true,
   soundEnabled: true,
@@ -74,10 +76,12 @@ const SHAKE_SEQUENCE = Object.freeze([
 
 app.setName(APP_NAME);
 
-const DATA_LOCATION_FILE = 'cet4-practice-timer-location.json';
+const DATA_LOCATION_FILE = 'cet46-practice-timer-location.json';
+const LEGACY_DATA_LOCATION_FILE = 'cet4-practice-timer-location.json';
+const LEGACY_APP_NAMES = Object.freeze(['四级练习计时器', '四级阅读计时器']);
 
-function legacyUserDataDir() {
-  return path.join(app.getPath('appData'), '四级阅读计时器');
+function legacyUserDataDirs() {
+  return LEGACY_APP_NAMES.map((name) => path.join(app.getPath('appData'), name));
 }
 
 function defaultUserDataDir() {
@@ -89,13 +93,17 @@ function pointerFilePath() {
 }
 
 function readPointedDataDir() {
-  try {
-    const data = JSON.parse(fs.readFileSync(pointerFilePath(), 'utf8'));
-    if (typeof data.dataDir === 'string' && path.isAbsolute(data.dataDir)) {
-      return data.dataDir;
+  for (const fileName of [DATA_LOCATION_FILE, LEGACY_DATA_LOCATION_FILE]) {
+    try {
+      const data = JSON.parse(
+        fs.readFileSync(path.join(app.getPath('appData'), fileName), 'utf8'),
+      );
+      if (typeof data.dataDir === 'string' && path.isAbsolute(data.dataDir)) {
+        return data.dataDir;
+      }
+    } catch {
+      /* ignore */
     }
-  } catch {
-    /* ignore */
   }
   return null;
 }
@@ -125,11 +133,12 @@ function resolveUserDataDir() {
   }
 
   const target = defaultUserDataDir();
-  const legacy = legacyUserDataDir();
-  if (target !== legacy) {
-    copyIfMissing(legacy, target, 'settings.json');
-    copyIfMissing(legacy, target, 'window-state.json');
-  }
+  legacyUserDataDirs().forEach((legacy) => {
+    if (target !== legacy) {
+      copyIfMissing(legacy, target, 'settings.json');
+      copyIfMissing(legacy, target, 'window-state.json');
+    }
+  });
   return target;
 }
 
@@ -283,6 +292,7 @@ function sanitizeSettings(input = {}) {
       typeof input.examSimulation === 'boolean'
         ? input.examSimulation
         : DEFAULT_SETTINGS.examSimulation,
+    examLevel: input.examLevel === 'cet6' ? 'cet6' : 'cet4',
     seenGuides: sanitizeSeenGuides(input.seenGuides),
     alwaysOnTop:
       typeof input.alwaysOnTop === 'boolean'
@@ -481,7 +491,7 @@ function createWindow() {
     useContentSize: true,
     x: position.x,
     y: position.y,
-    title: APP_NAME,
+    title: DISPLAY_NAME,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     frame: false,
     thickFrame: false,

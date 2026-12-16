@@ -7,7 +7,7 @@
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'"
   >
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>四级练习计时器</title>
+  <title>CET-4/6练习计时器</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -48,8 +48,8 @@
     <header class="titlebar">
       <div class="brand">
         <span class="status-dot"></span>
-        <span class="brand-name">四级练习</span>
-        <span class="brand-tag">CET-4</span>
+        <span class="brand-name">四六级练习</span>
+        <span class="brand-tag">CET-4/6</span>
       </div>
       <div class="window-actions">
         <button class="icon-btn pin-btn" id="pinBtn" type="button" aria-label="窗口置顶" aria-pressed="true" title="取消置顶">
@@ -110,7 +110,11 @@
     <section class="module-section">
       <div class="module-head">
         <span class="module-hint" id="moduleHint">拖动排序 · 左起先计时</span>
-        <button class="flow-btn" id="flowBtn" type="button">全流程
+        <div class="segmented exam-level" id="examLevelSwitch" role="group" aria-label="考试级别">
+          <button class="segment-btn active" id="examLevelCet4" type="button">CET-4</button>
+          <button class="segment-btn" id="examLevelCet6" type="button">CET-6</button>
+        </div>
+        <button class="flow-btn" id="flowBtn" type="button" aria-pressed="false"><span id="flowLabel">全流程</span>
           <svg class="icon icon-fill flow-icon"><use href="#i-play"></use></svg>
         </button>
       </div>

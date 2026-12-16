@@ -1,8 +1,8 @@
 {
-  "name": "cet4-practice-timer",
-  "productName": "四级练习计时器",
-  "version": "1.0.0",
-  "description": "CET-4 exam simulation, practice timer and reading intensive timer for Windows.",
+  "name": "cet46-practice-timer",
+  "productName": "CET-4-6练习计时器",
+  "version": "1.1.0",
+  "description": "CET-4 and CET-6 exam simulation, practice timer and reading intensive timer for Windows.",
   "main": "main.js",
   "author": "",
   "license": "MIT",
